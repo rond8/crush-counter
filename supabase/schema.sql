@@ -1,5 +1,5 @@
 -- =========================================================
--- Crush Counter — Supabase schema
+-- Crush Counter â€” Supabase schema
 -- Run this in the Supabase SQL Editor (SQL Editor > New query)
 -- =========================================================
 
@@ -44,6 +44,8 @@ alter table profiles add column if not exists last_password_reset timestamptz;
 alter table profiles add column if not exists hobbies text;
 alter table profiles add column if not exists likes text;
 alter table profiles add column if not exists favorite_artist text;
+alter table profiles add column if not exists premium_unlocked boolean not null default false;
+alter table profiles add column if not exists social_links jsonb;
 
 create table if not exists crushes (
   id uuid primary key default gen_random_uuid(),
@@ -128,7 +130,7 @@ create policy "Users can view hearts they personally sent"
   on crushes for select
   using (auth.uid() = sender_id);
 
--- No insert/update/delete policies are defined on purpose — all writes
+-- No insert/update/delete policies are defined on purpose â€” all writes
 -- go through the send_heart() function so business rules (self-heart
 -- blocking, normalization) are always enforced.
 revoke insert, update, delete on crushes from authenticated, anon;
@@ -137,7 +139,7 @@ revoke insert, update, delete on profiles from anon;
 -- ---------------------------------------------------------
 -- Base table grants
 -- ---------------------------------------------------------
--- RLS policies only decide which ROWS a role can see/change — the role
+-- RLS policies only decide which ROWS a role can see/change â€” the role
 -- also needs a baseline GRANT on the table itself, or every query fails
 -- with "permission denied for table X" before RLS is even evaluated.
 grant usage on schema public to anon, authenticated;
@@ -168,9 +170,9 @@ create policy "Announcements are publicly readable"
   on announcements for select
   using (true);
 
--- No insert policy on purpose — posting always goes through
+-- No insert policy on purpose â€” posting always goes through
 -- post_announcement() below, so @mentions are reliably detected and
--- notifications sent. No update/delete policy either — edit by
+-- notifications sent. No update/delete policy either â€” edit by
 -- deleting via the SQL editor directly if you ever need to correct a
 -- post.
 revoke insert, update, delete on announcements from authenticated, anon;
@@ -180,12 +182,12 @@ grant select on announcements to anon, authenticated;
 --   update profiles set is_admin = true where username = 'your_username';
 
 -- ---------------------------------------------------------
--- Functions (SECURITY DEFINER — bypass RLS deliberately, but
+-- Functions (SECURITY DEFINER â€” bypass RLS deliberately, but
 -- each one filters strictly by auth.uid() internally)
 -- ---------------------------------------------------------
 
 -- Set (or change) the caller's single crush. Calling this again with a
--- new username replaces the previous one outright — there is only ever
+-- new username replaces the previous one outright â€” there is only ever
 -- one active crush per account, but it's freely changeable.
 create or replace function set_crush(p_target_username text)
 returns void
@@ -228,8 +230,9 @@ $$;
 --   'green'   -> someone else's current crush is also this target
 --   'pending' -> set, no match/competition signal yet
 drop function if exists get_my_crush();
+drop function if exists get_my_crush();
 create or replace function get_my_crush()
-returns table(target_username text, status text, updated_at timestamptz, target_last_seen timestamptz)
+returns table(target_username text, status text, updated_at timestamptz, target_last_seen timestamptz, target_avatar_url text)
 language plpgsql
 security definer
 set search_path = public
@@ -261,14 +264,15 @@ begin
       else 'pending'
     end as status,
     c.updated_at,
-    target_profile.last_seen as target_last_seen
+    target_profile.last_seen as target_last_seen,
+    target_profile.avatar_url as target_avatar_url
   from crushes c
   left join profiles target_profile on target_profile.username = c.target_username
   where c.sender_id = me;
 end;
 $$;
 
--- Total number of accounts whose current crush is the caller — the
+-- Total number of accounts whose current crush is the caller â€” the
 -- headline stat for the profile page. Reveals a count only, never who.
 create or replace function get_my_received_count()
 returns integer
@@ -407,7 +411,7 @@ begin
 
   return query
   select
-    left(sender.username, 1) || '•••' as masked_username,
+    left(sender.username, 1) || 'â€¢â€¢â€¢' as masked_username,
     sender.gender,
     coalesce(sender.age, extract(year from age(sender.birthday))::integer) as age,
     sender.location,
@@ -432,7 +436,7 @@ $$;
 -- earlier version of this function.
 drop function if exists get_my_matches();
 create or replace function get_my_matches()
-returns table(username text, last_seen timestamptz)
+returns table(username text, display_name text, avatar_url text, last_seen timestamptz)
 language plpgsql
 security definer
 set search_path = public
@@ -447,7 +451,7 @@ begin
   select p.username into my_username from profiles p where p.id = me;
 
   return query
-  select distinct sender.username, sender.last_seen
+  select distinct sender.username, sender.display_name, sender.avatar_url, sender.last_seen
   from crushes received
   join profiles sender on sender.id = received.sender_id
   where received.target_username = my_username
@@ -469,7 +473,7 @@ grant execute on function get_my_matches() to authenticated;
 
 -- ---------------------------------------------------------
 -- Messages: an admirer can message their current crush.
--- Anonymous to the recipient unless it's a mutual match — same rule
+-- Anonymous to the recipient unless it's a mutual match â€” same rule
 -- as everywhere else in the app.
 -- ---------------------------------------------------------
 
@@ -487,13 +491,13 @@ create index if not exists messages_sender_id_idx on messages (sender_id);
 alter table messages enable row level security;
 
 -- Senders can see their own sent messages directly (no anonymity
--- concern there — they know who they sent them to).
+-- concern there â€” they know who they sent them to).
 drop policy if exists "Users can view messages they personally sent" on messages;
 create policy "Users can view messages they personally sent"
   on messages for select
   using (auth.uid() = sender_id);
 
--- No insert policy — sending always goes through send_message() so it
+-- No insert policy â€” sending always goes through send_message() so it
 -- can enforce "you can only message your current crush".
 revoke insert, update, delete on messages from authenticated, anon;
 
@@ -540,10 +544,10 @@ end;
 $$;
 
 -- Messages received by the caller. from_username is only populated
--- when it's a current mutual match — otherwise the sender stays
+-- when it's a current mutual match â€” otherwise the sender stays
 -- anonymous, same as the heart-sending logic above. is_priority
 -- reflects whether the sender currently has an active "sword" boost
--- (crushes.priority_until) on their crush pointed at the caller —
+-- (crushes.priority_until) on their crush pointed at the caller â€”
 -- computed live, not stamped at send time, since it's just a display
 -- ordering hint, not a permanent property of the message.
 --
@@ -612,7 +616,7 @@ grant execute on function get_my_messages() to authenticated;
 --      lighter -> boosts someone else's fame when used (a gift)
 --      sword   -> for 24h, your messages to your current crush are
 --                 shown as "priority" at the top of their inbox.
---                 It never blocks or hides anyone else's messages —
+--                 It never blocks or hides anyone else's messages â€”
 --                 only elevates yours.
 -- ---------------------------------------------------------
 
@@ -633,7 +637,7 @@ create policy "Users can view their own inventory"
   on inventory_items for select
   using (auth.uid() = owner_id);
 
--- No direct insert/update — everything goes through spin_wheel() and
+-- No direct insert/update â€” everything goes through spin_wheel() and
 -- the use_* functions below, so coin/fame accounting can't be bypassed.
 revoke insert, update, delete on inventory_items from authenticated, anon;
 grant select on inventory_items to authenticated;
@@ -644,7 +648,7 @@ grant select on inventory_items to authenticated;
 --   fame boost per item = 5
 
 -- Grant the once-per-day coin reward. Safe to call every time the app
--- opens — it's a no-op if already claimed today (UTC).
+-- opens â€” it's a no-op if already claimed today (UTC).
 drop function if exists claim_daily_coins();
 create or replace function claim_daily_coins()
 returns table(awarded boolean, amount integer, new_balance integer)
@@ -760,6 +764,298 @@ $$;
 
 grant execute on function update_password(text) to authenticated;
 
+-- ---------------------------------------------------------
+-- Friends system
+-- ---------------------------------------------------------
+
+create table if not exists friends (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users (id) on delete cascade not null,
+  friend_id uuid references auth.users (id) on delete cascade not null,
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'rejected')),
+  points integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(user_id, friend_id)
+);
+
+create index if not exists friends_user_idx on friends (user_id);
+create index if not exists friends_friend_idx on friends (friend_id);
+
+alter table friends enable row level security;
+
+drop policy if exists "Users can view their own friendships" on friends;
+create policy "Users can view their own friendships"
+  on friends for select
+  using (auth.uid() = user_id or auth.uid() = friend_id);
+
+grant select on friends to authenticated;
+
+-- ---------------------------------------------------------
+-- Whispers system (Secret sharing)
+-- ---------------------------------------------------------
+
+create table if not exists whispers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users (id) on delete cascade not null,
+  body text not null check (char_length(body) between 1 and 1000),
+  color text default '#8B5CF6',
+  tags text[] default '{}',
+  is_anonymous boolean not null default true,
+  parent_id uuid references whispers (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists whispers_user_idx on whispers (user_id);
+create index if not exists whispers_parent_idx on whispers (parent_id);
+
+alter table whispers enable row level security;
+
+drop policy if exists "Whispers are publicly readable" on whispers;
+create policy "Whispers are publicly readable"
+  on whispers for select
+  using (true);
+
+grant select on whispers to anon, authenticated;
+grant insert on whispers to authenticated;
+
+-- ---------------------------------------------------------
+-- Friends system functions
+-- ---------------------------------------------------------
+
+create or replace function send_friend_request(p_target_username text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  my_username text;
+  target_id uuid;
+begin
+  if me is null then raise exception 'Not authenticated'; end if;
+  select username into my_username from profiles where id = me;
+  select id into target_id from profiles where username = lower(trim(p_target_username));
+
+  if target_id is null then raise exception 'User not found'; end if;
+  if target_id = me then raise exception 'You cannot friend yourself'; end if;
+
+  insert into friends (user_id, friend_id, status)
+  values (me, target_id, 'pending')
+  on conflict (user_id, friend_id) do nothing;
+
+  insert into notifications (recipient_id, type, title, body, link)
+  values (target_id, 'admin_message', 'ðŸ¤ New friend request', 'From @' || my_username, '/friends');
+end;
+$$;
+drop function if exists get_pending_friend_requests();
+create or replace function get_pending_friend_requests()
+returns table(id uuid, sender_username text, sender_avatar_url text, created_at timestamptz)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  return query
+  select f.id, p.username, p.avatar_url, f.created_at
+  from friends f
+  join profiles p on p.id = f.user_id
+  where f.friend_id = auth.uid() and f.status = 'pending';
+end;
+$$;
+
+create or replace function accept_friend_request(p_request_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sender_id uuid;
+  v_recipient_id uuid;
+begin
+  select user_id, friend_id into v_sender_id, v_recipient_id
+  from friends where id = p_request_id;
+
+  if v_recipient_id <> auth.uid() then raise exception 'Unauthorized'; end if;
+
+  update friends set status = 'accepted', updated_at = now() where id = p_request_id;
+
+  -- Create the inverse record so both see each other as friends
+  insert into friends (user_id, friend_id, status, updated_at)
+  values (v_recipient_id, v_sender_id, 'accepted', now())
+  on conflict (user_id, friend_id) do update set status = 'accepted', updated_at = now();
+end;
+$$;
+
+create or replace function reject_friend_request(p_request_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from friends
+  where id = p_request_id
+    and (user_id = auth.uid() or friend_id = auth.uid());
+end;
+$$;
+
+create or replace function get_friends_list()
+returns table(id uuid, username text, avatar_url text, last_seen timestamptz, points integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  return query
+  select p.id, p.username, p.avatar_url, p.last_seen, f.points
+  from friends f
+  join profiles p on p.id = f.friend_id
+  where f.user_id = auth.uid() and f.status = 'accepted'
+  order by f.points desc, p.username asc;
+end;
+$$;
+
+create or replace function poke_user(p_target_username text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  my_username text;
+  target_id uuid;
+begin
+  select username into my_username from profiles where id = me;
+  select id into target_id from profiles where username = lower(trim(p_target_username));
+
+  if target_id is null then raise exception 'User not found'; end if;
+
+  insert into notifications (recipient_id, type, title, body)
+  values (target_id, 'admin_message', 'ðŸ‘‰ ' || my_username || ' poked you!', 'Say hi back!');
+
+  update friends set points = points + 1
+  where (user_id = me and friend_id = target_id) or (user_id = target_id and friend_id = me);
+end;
+$$;
+
+-- ---------------------------------------------------------
+-- Whispers functions
+-- ---------------------------------------------------------
+
+create or replace function get_whispers_v4(p_search text default '', p_tag text default '', p_parent_id uuid default null)
+returns table(
+  id uuid,
+  body text,
+  color text,
+  tags text[],
+  is_anonymous boolean,
+  author_username text,
+  author_avatar_url text,
+  like_count bigint,
+  liked_by_me boolean,
+  reply_count bigint,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  return query
+  select
+    w.id,
+    w.body,
+    w.color,
+    w.tags,
+    w.is_anonymous,
+    case when w.is_anonymous then null else p.username end as author_username,
+    case when w.is_anonymous then null else p.avatar_url end as author_avatar_url,
+    (select count(*) from whisper_likes wl where wl.whisper_id = w.id) as like_count,
+    case when me is null then false else exists(select 1 from whisper_likes wl2 where wl2.whisper_id = w.id and wl2.user_id = me) end as liked_by_me,
+    (select count(*) from whispers r where r.parent_id = w.id) as reply_count,
+    w.created_at
+  from whispers w
+  left join profiles p on p.id = w.user_id
+  where (p_parent_id is null and w.parent_id is null) or (w.parent_id = p_parent_id)
+    and (p_search = '' or w.body ilike '%' || p_search || '%' or p.username ilike '%' || p_search || '%')
+    and (p_tag = '' or p_tag = any(w.tags))
+  order by w.created_at desc
+  limit 100;
+end;
+$$;
+
+create table if not exists whisper_likes (
+  whisper_id uuid references whispers(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
+  primary key (whisper_id, user_id)
+);
+
+alter table whisper_likes enable row level security;
+create policy "Whisper likes are public" on whisper_likes for select using (true);
+
+create or replace function like_whisper(p_whisper_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Not authenticated'; end if;
+  if exists (select 1 from whisper_likes where whisper_id = p_whisper_id and user_id = me) then
+    delete from whisper_likes where whisper_id = p_whisper_id and user_id = me;
+    return false;
+  else
+    insert into whisper_likes (whisper_id, user_id) values (p_whisper_id, me);
+    return true;
+  end if;
+end;
+$$;
+
+create or replace function delete_whisper(p_whisper_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from whispers where id = p_whisper_id and user_id = auth.uid();
+end;
+$$;
+
+create or replace function report_whisper(p_whisper_id uuid, p_reason text, p_details text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_author_id uuid;
+begin
+  select user_id into v_author_id from whispers where id = p_whisper_id;
+  insert into reports (reporter_id, reported_user_id, reason, details)
+  values (auth.uid(), v_author_id, 'Whisper Report: ' || p_reason, p_details);
+end;
+$$;
+
+grant execute on function send_friend_request(text) to authenticated;
+grant execute on function get_pending_friend_requests() to authenticated;
+grant execute on function accept_friend_request(uuid) to authenticated;
+grant execute on function reject_friend_request(uuid) to authenticated;
+grant execute on function get_friends_list() to authenticated;
+grant execute on function poke_user(text) to authenticated;
+grant execute on function get_whispers_v4(text, text, uuid) to anon, authenticated;
+grant execute on function like_whisper(uuid) to authenticated;
+grant execute on function delete_whisper(uuid) to authenticated;
+grant execute on function report_whisper(uuid, text, text) to authenticated;
+
 -- Unused items in the caller's inventory.
 drop function if exists get_my_inventory();
 create or replace function get_my_inventory()
@@ -853,15 +1149,15 @@ begin
 
   update profiles set fame = fame + fame_boost where id = target_id;
 
-  -- Anonymous, like everything else in this app — the gift itself is
+  -- Anonymous, like everything else in this app â€” the gift itself is
   -- announced, not who sent it.
   insert into notifications (recipient_id, type, title, body, link)
-  values (target_id, 'fame_gift', '🕯️ Someone gifted you +5 fame!', null, '/profile');
+  values (target_id, 'fame_gift', 'ðŸ•¯ï¸ Someone gifted you +5 fame!', null, '/profile');
 end;
 $$;
 
 -- Use a 'sword' item: for 24h, the caller's messages to their current
--- crush are marked priority. Requires a crush to already be set —
+-- crush are marked priority. Requires a crush to already be set â€”
 -- never affects anyone else's messages.
 create or replace function use_sword(p_item_id uuid)
 returns timestamptz
@@ -895,12 +1191,12 @@ begin
   new_expiry := now() + interval '1 day';
   update crushes set priority_until = new_expiry where sender_id = me;
 
-  -- Anonymous, same as the rest of the app — the recipient learns
+  -- Anonymous, same as the rest of the app â€” the recipient learns
   -- something changed, not who did it.
   select id into target_id from profiles where username = my_target_username;
   if target_id is not null then
     insert into notifications (recipient_id, type, title, body, link)
-    values (target_id, 'priority', '⚔️ One of your admirers just got a priority boost', 'Check your messages.', '/messages');
+    values (target_id, 'priority', 'âš”ï¸ One of your admirers just got a priority boost', 'Check your messages.', '/messages');
   end if;
 
   return new_expiry;
@@ -919,9 +1215,9 @@ grant execute on function use_sword(uuid) to authenticated;
 --
 -- Free-tier Supabase projects have a 500MB database cap. This app is
 -- mostly small text rows, so it would take a very large user base to
--- hit that — but a few tables grow unboundedly over time with no
+-- hit that â€” but a few tables grow unboundedly over time with no
 -- real reason to keep old rows forever. This job prunes them
--- automatically, once a day, entirely on Supabase's side — no app
+-- automatically, once a day, entirely on Supabase's side â€” no app
 -- code or manual maintenance needed.
 --
 -- What it deletes:
@@ -956,7 +1252,7 @@ end;
 $$;
 
 -- Enabling pg_cron: on Supabase, this usually needs to be turned on
--- via the dashboard rather than plain SQL — go to
+-- via the dashboard rather than plain SQL â€” go to
 -- Database -> Extensions -> search "pg_cron" -> Enable, THEN run the
 -- two statements below. If your SQL editor role already has
 -- permission, the "create extension" line below will just succeed
@@ -972,7 +1268,7 @@ select cron.schedule(
 -- ---------------------------------------------------------
 -- Reports: users can report a profile or a specific message.
 -- Reporting a message never reveals the sender's identity back to
--- the reporter (even for anonymous admirer messages) — the sender is
+-- the reporter (even for anonymous admirer messages) â€” the sender is
 -- resolved server-side purely for moderation review.
 -- ---------------------------------------------------------
 
@@ -1003,7 +1299,7 @@ create policy "Admins can view all reports"
     exists (select 1 from profiles where id = auth.uid() and is_admin = true)
   );
 
--- No direct insert — always goes through the functions below so the
+-- No direct insert â€” always goes through the functions below so the
 -- reported_user_id can't be spoofed and message ownership is verified.
 revoke insert, update, delete on reports from authenticated, anon;
 grant select on reports to authenticated;
@@ -1084,7 +1380,7 @@ grant execute on function report_message(uuid, text, text) to authenticated;
 grant execute on function report_user(text, text, text) to authenticated;
 
 -- ---------------------------------------------------------
--- Direct messages: open, two-way conversation — but only unlocked
+-- Direct messages: open, two-way conversation â€” but only unlocked
 -- between mutual matches. The anonymous crush-messaging system above
 -- is untouched; this is a separate, identified chat layer.
 -- ---------------------------------------------------------
@@ -1107,7 +1403,7 @@ create policy "Users can view direct messages they sent or received"
   on direct_messages for select
   using (auth.uid() = sender_id or auth.uid() = recipient_id);
 
--- No direct insert — always goes through send_direct_message() so the
+-- No direct insert â€” always goes through send_direct_message() so the
 -- mutual-match requirement can't be bypassed.
 revoke insert, update, delete on direct_messages from authenticated, anon;
 grant select on direct_messages to authenticated;
@@ -1236,7 +1532,7 @@ create policy "Group messages are publicly readable"
   on group_messages for select
   using (true);
 
--- No direct insert — always goes through send_group_message()
+-- No direct insert â€” always goes through send_group_message()
 revoke insert, update, delete on group_messages from authenticated, anon;
 grant select on group_messages to anon, authenticated;
 
@@ -1330,7 +1626,7 @@ create policy "Users can view their own notifications"
   on notifications for select
   using (auth.uid() = recipient_id);
 
--- No direct insert/update — always goes through the functions below,
+-- No direct insert/update â€” always goes through the functions below,
 -- so admin-only sends can't be spoofed and mark-as-read can't touch
 -- anyone else's notifications.
 revoke insert, update, delete on notifications from authenticated, anon;
@@ -1507,19 +1803,19 @@ grant execute on function send_personal_notification(text, text, text) to authen
 grant execute on function post_announcement(text, text) to authenticated;
 
 -- ---------------------------------------------------------
--- Account deletion. Deletes the auth.users row directly — every
+-- Account deletion. Deletes the auth.users row directly â€” every
 -- table in this schema references auth.users(id) with
 -- "on delete cascade", so profiles, crushes, messages,
 -- direct_messages, inventory_items, notifications, and reports
 -- (as reporter) are all removed automatically. Runs as the function
 -- owner (created via the SQL Editor, so effectively the project's
 -- postgres role), which is why it's allowed to touch auth.users
--- directly — this is the standard Supabase pattern for self-service
+-- directly â€” this is the standard Supabase pattern for self-service
 -- account deletion.
 --
 -- Note: this does NOT clean up their uploaded avatar file in Storage.
 -- Supabase blocks direct SQL deletes on storage.objects even for
--- privileged roles — that has to go through the Storage API instead,
+-- privileged roles â€” that has to go through the Storage API instead,
 -- so the frontend calls supabase.storage.from('avatars').remove(...)
 -- itself right before calling this function.
 -- ---------------------------------------------------------
@@ -1642,7 +1938,7 @@ create policy "Daily topics are publicly readable"
   on daily_topics for select
   using (true);
 
--- No direct insert — always goes through post_daily_topic() so only
+-- No direct insert â€” always goes through post_daily_topic() so only
 -- admins can set it.
 revoke insert, update, delete on daily_topics from authenticated, anon;
 grant select on daily_topics to anon, authenticated;
@@ -1662,7 +1958,7 @@ create policy "Thoughts are publicly readable"
   on thoughts for select
   using (true);
 
--- No direct insert/update/delete — always goes through set_thought()
+-- No direct insert/update/delete â€” always goes through set_thought()
 -- and delete_my_thought() below.
 revoke insert, update, delete on thoughts from authenticated, anon;
 grant select on thoughts to anon, authenticated;
@@ -1684,7 +1980,7 @@ create policy "Thought likes are publicly readable"
   on thought_likes for select
   using (true);
 
--- No direct insert/delete — always goes through like_thought() below,
+-- No direct insert/delete â€” always goes through like_thought() below,
 -- so the coin/fame accounting can't be bypassed.
 revoke insert, update, delete on thought_likes from authenticated, anon;
 grant select on thought_likes to anon, authenticated;
@@ -1860,7 +2156,7 @@ begin
   insert into thought_likes (thought_id, liker_id) values (p_thought_id, me);
 
   insert into notifications (recipient_id, type, title, link)
-  values (thought_author, 'fame_gift', '💭 Someone liked your thought! +1 fame', '/thoughts');
+  values (thought_author, 'fame_gift', 'ðŸ’­ Someone liked your thought! +1 fame', '/thoughts');
 end;
 $$;
 
@@ -1877,7 +2173,7 @@ grant execute on function like_thought(uuid) to authenticated;
 -- ---------------------------------------------------------
 
 -- Record the caller's answer to "do you want to be featured on the
--- leaderboard if you rank in the top 10?" — null means not asked yet.
+-- leaderboard if you rank in the top 10?" â€” null means not asked yet.
 create or replace function set_leaderboard_opt_in(p_opt_in boolean)
 returns void
 language plpgsql
@@ -1921,9 +2217,46 @@ as $$
   limit 10;
 $$;
 
+-- The caller's fame rank among every profile (same sort as the board:
+-- fame desc, then username asc). Rank is 1-indexed; opted_in says whether
+-- they can appear in the public top 10.
+drop function if exists get_my_leaderboard_rank();
+create or replace function get_my_leaderboard_rank()
+returns table(rank integer, fame integer, opted_in boolean, total_users integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    return;
+  end if;
+
+  return query
+  select
+    (
+      select count(*)::integer + 1
+      from profiles other
+      where other.id <> me_p.id
+        and (
+          other.fame > me_p.fame
+          or (other.fame = me_p.fame and other.username < me_p.username)
+        )
+    ) as rank,
+    me_p.fame,
+    coalesce(me_p.leaderboard_opt_in, false) as opted_in,
+    (select count(*)::integer from profiles) as total_users
+  from profiles me_p
+  where me_p.id = me;
+end;
+$$;
+
 grant execute on function set_leaderboard_opt_in(boolean) to authenticated;
 grant execute on function get_total_user_count() to anon, authenticated;
 grant execute on function get_leaderboard() to anon, authenticated;
+grant execute on function get_my_leaderboard_rank() to authenticated;
 
 -- ---------------------------------------------------------
 -- Home Slider: Customizable slides for the Home page
@@ -2246,7 +2579,7 @@ begin
         update profiles set coins = coins + 500 where id = v_winner_id;
 
         insert into notifications (recipient_id, type, title, body)
-        values (v_winner_id, 'admin_message', '🏆 You won the Weekly Contest!', 'You have been awarded 500 coins.');
+        values (v_winner_id, 'admin_message', 'ðŸ† You won the Weekly Contest!', 'You have been awarded 500 coins.');
      end if;
   end if;
 end;
@@ -2307,7 +2640,7 @@ grant execute on function approve_poll_option(uuid) to authenticated;
 grant execute on function reject_poll_option(uuid) to authenticated;
 
 -- ---------------------------------------------------------
--- Profile likes: unlike thought_likes, repeatable — a person can
+-- Profile likes: unlike thought_likes, repeatable â€” a person can
 -- like the same profile as many times as they want. Each like costs
 -- the liker 1 coin and gives the profile owner +1 fame.
 -- ---------------------------------------------------------
@@ -2329,13 +2662,13 @@ create policy "Profile likes are publicly readable"
   on profile_likes for select
   using (true);
 
--- No direct insert — always goes through like_profile() below, so
+-- No direct insert â€” always goes through like_profile() below, so
 -- the coin/fame accounting can't be bypassed.
 revoke insert, update, delete on profile_likes from authenticated, anon;
 grant select on profile_likes to anon, authenticated;
 
 -- Like a profile: costs the liker 1 coin, gives the profile owner +1
--- fame. Repeatable — no limit on how many times the same person can
+-- fame. Repeatable â€” no limit on how many times the same person can
 -- like the same profile. The liker chooses per-like whether to stay
 -- anonymous or be named in the resulting notification.
 --
@@ -2380,9 +2713,9 @@ begin
   insert into profile_likes (target_id, liker_id, is_anonymous) values (target_id, me, p_anonymous);
 
   if p_anonymous then
-    notif_title := '🧡 Someone liked your profile! +1 fame';
+    notif_title := 'ðŸ§¡ Someone liked your profile! +1 fame';
   else
-    notif_title := '🧡 @' || my_username || ' liked your profile! +1 fame';
+    notif_title := 'ðŸ§¡ @' || my_username || ' liked your profile! +1 fame';
   end if;
 
   insert into notifications (recipient_id, type, title, link)
@@ -2436,7 +2769,7 @@ grant execute on function grant_coins(integer) to authenticated;
 -- ---------------------------------------------------------
 -- Rewarded ads: watching one grants either coins or a free spin
 -- (the person's choice per watch). Rate-limited since there's no
--- server-side ad verification — a determined client could call this
+-- server-side ad verification â€” a determined client could call this
 -- without truly watching, so the daily cap keeps the blast radius
 -- small either way.
 -- ---------------------------------------------------------
@@ -2473,7 +2806,7 @@ begin
     today_count := 0;
   end if;
   if today_count >= daily_cap then
-    raise exception 'Daily ad reward limit reached — try again tomorrow';
+    raise exception 'Daily ad reward limit reached â€” try again tomorrow';
   end if;
 
   if p_reward_type = 'coins' then
@@ -2547,41 +2880,3 @@ begin
   return query select won_item, balance, new_id;
 end;
 $$;
-
--- ---------------------------------------------------------
--- Password management
--- ---------------------------------------------------------
-
--- Allow a user to update their own password. This is useful for both
--- a standard "change password" feature and the final step of a
--- "forgot password" flow (after the user has logged in via a recovery
--- link).
--- Note: To trigger a password reset email from your application, use:
--- supabase.auth.resetPasswordForEmail(email)
-create or replace function update_password(p_new_password text)
-returns void
-language plpgsql
-security definer
-set search_path = public, auth
-as $$
-begin
-  if auth.uid() is null then
-    raise exception 'Not authenticated';
-  end if;
-
-  update auth.users
-  set encrypted_password = extensions.crypt(p_new_password, extensions.gen_salt('bf')),
-      updated_at = now()
-  where id = auth.uid();
-
-  update profiles
-  set last_password_reset = now()
-  where id = auth.uid();
-
-  -- Optional: Notify the user of the change
-  insert into notifications (recipient_id, type, title, body)
-  values (auth.uid(), 'admin_message', 'Password updated', 'Your account password has been changed successfully.');
-end;
-$$;
-
-grant execute on function update_password(text) to authenticated;

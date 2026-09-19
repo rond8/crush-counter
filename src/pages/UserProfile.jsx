@@ -58,33 +58,39 @@ export default function UserProfile() {
 
   const refresh = useCallback(async () => {
     setNotFound(false)
-    const targetProfile = await getProfileByUsername(username)
+    setError('')
+    try {
+      const targetProfile = await getProfileByUsername(username)
 
-    if (!targetProfile) {
-      setNotFound(true)
+      if (!targetProfile) {
+        setNotFound(true)
+        setLoading(false)
+        return
+      }
+
+      setLoadingWhispers(true)
+      const [crush, likes, rel, userWhispers] = await Promise.all([
+        getMyCrush(),
+        getProfileLikeCount(username).catch(() => 0),
+        getRelationshipStatus(targetProfile.id),
+        getUserPublicWhispers(username).catch(() => [])
+      ])
+
+      setTarget(targetProfile)
+      setMyCrush(crush)
+      setLikeCount(likes)
+      setRelStatus(rel.status)
+      setFriendPoints(rel.points)
+      setWhispers(userWhispers)
+      setLoadingWhispers(false)
+
+      const mutual = await isMutualMatch(username).catch(() => false)
+      setMatched(mutual)
       setLoading(false)
-      return
+    } catch (err) {
+      setError(err.message || 'Could not load this profile.')
+      setLoading(false)
     }
-
-    setLoadingWhispers(true)
-    const [crush, likes, rel, userWhispers] = await Promise.all([
-      getMyCrush(),
-      getProfileLikeCount(username).catch(() => 0),
-      getRelationshipStatus(targetProfile.id),
-      getUserPublicWhispers(username).catch(() => [])
-    ])
-
-    setTarget(targetProfile)
-    setMyCrush(crush)
-    setLikeCount(likes)
-    setRelStatus(rel.status)
-    setFriendPoints(rel.points)
-    setWhispers(userWhispers)
-    setLoadingWhispers(false)
-
-    const mutual = await isMutualMatch(username).catch(() => false)
-    setMatched(mutual)
-    setLoading(false)
   }, [username])
 
   useEffect(() => {
@@ -192,6 +198,15 @@ export default function UserProfile() {
           <div className="w-24 h-24 rounded-full bg-white/10 mx-auto" />
           <div className="h-6 bg-white/10 rounded w-1/3 mx-auto" />
         </div>
+      </div>
+    )
+  }
+
+  if (!loading && !target && error) {
+    return (
+      <div className="max-w-md mx-auto px-6 py-16 text-center space-y-4">
+        <h1 className="font-display text-2xl text-ink font-bold">Could not load profile</h1>
+        <p className="text-muted text-sm">{error}</p>
       </div>
     )
   }

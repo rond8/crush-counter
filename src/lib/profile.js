@@ -21,7 +21,7 @@ export async function unlockPremium() {
 export async function getProfileByUsername(username) {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, display_name, avatar_url, gender, relationship_status, age, birthday, location, bio, last_seen, fame, premium_unlocked, hobbies, likes, favorite_artist')
+    .select('*')
     .eq('username', username.trim().toLowerCase())
     .maybeSingle()
   if (error) throw error
@@ -79,9 +79,25 @@ export async function getProfileLikeCount(username) {
 /**
  * Update the current user's profile fields.
  */
+function missingProfileColumn(error) {
+  const msg = error?.message || error?.details || ''
+  const match =
+    msg.match(/column profiles\.(\w+) does not exist/i) ||
+    msg.match(/Could not find the '(\w+)' column/i)
+  return match?.[1] ?? null
+}
+
 export async function updateProfile(userId, fields) {
-  const { error } = await supabase.from('profiles').update(fields).eq('id', userId)
-  if (error) throw error
+  let payload = { ...fields }
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { error } = await supabase.from('profiles').update(payload).eq('id', userId)
+    if (!error) return
+    const column = missingProfileColumn(error)
+    if (!column || !(column in payload)) throw error
+    const { [column]: _dropped, ...rest } = payload
+    payload = rest
+  }
+  throw new Error('Could not save profile changes.')
 }
 
 /**

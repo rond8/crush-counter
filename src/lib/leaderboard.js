@@ -22,6 +22,50 @@ export async function getTotalUserCount() {
 }
 
 /**
+ * The signed-in user's fame rank among every profile (1 = highest fame).
+ * Falls back to a public count if get_my_leaderboard_rank isn't on the DB yet.
+ */
+export async function getMyLeaderboardRank() {
+  const { data, error } = await supabase.rpc('get_my_leaderboard_rank')
+  if (!error) {
+    const row = Array.isArray(data) ? data[0] : data
+    return row ?? null
+  }
+
+  const { data: sessionData } = await supabase.auth.getUser()
+  const userId = sessionData?.user?.id
+  if (!userId) return null
+
+  const { data: mine, error: mineError } = await supabase
+    .from('profiles')
+    .select('fame, username, leaderboard_opt_in')
+    .eq('id', userId)
+    .maybeSingle()
+  if (mineError) throw mineError
+  if (!mine) return null
+
+  const fame = mine.fame ?? 0
+  const username = mine.username ?? ''
+  const { count: ahead, error: aheadError } = await supabase
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .or(`fame.gt.${fame},and(fame.eq.${fame},username.lt.${username})`)
+  if (aheadError) throw aheadError
+
+  const { count: total, error: totalError } = await supabase
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+  if (totalError) throw totalError
+
+  return {
+    rank: (ahead ?? 0) + 1,
+    fame,
+    opted_in: Boolean(mine.leaderboard_opt_in),
+    total_users: total ?? 0,
+  }
+}
+
+/**
  * Record the caller's answer to "want to be featured on the
  * leaderboard if you rank in the top 10?"
  */
