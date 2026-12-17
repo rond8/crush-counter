@@ -10,6 +10,15 @@ export async function claimDailyCoins() {
   return data?.[0] ?? { awarded: false, amount: 0, new_balance: 0 }
 }
 
+/** Award one small, server-capped coin reward for completing a game. */
+export async function claimGameCoinReward(gameKey) {
+  const { data, error } = await supabase.rpc('claim_game_coin_reward', {
+    p_game_key: gameKey,
+  })
+  if (error) throw error
+  return data?.[0] ?? { awarded: 0, new_balance: null, daily_total: 0 }
+}
+
 /**
  * Spend coins on a spin. Returns the item won and the new coin balance.
  */
@@ -38,7 +47,7 @@ export async function useFire(itemId) {
 }
 
 /**
- * Use a 'lighter' item — gifts fame to another username.
+ * Use a 'use_lighter' item — gifts fame to another username.
  */
 export async function useLighter(itemId, targetUsername) {
   const { error } = await supabase.rpc('use_lighter', {
@@ -46,6 +55,30 @@ export async function useLighter(itemId, targetUsername) {
     p_target_username: targetUsername.trim().toLowerCase(),
   })
   if (error) throw error
+}
+
+/**
+ * Use a 'punching_gloves' item - starts a 10-second punch session against
+ * another profile. Returns the new session id.
+ */
+export async function usePunchingGloves(itemId, targetUsername) {
+  const { data, error } = await supabase.rpc('use_punching_gloves', {
+    p_item_id: itemId,
+    p_target_username: targetUsername.trim().toLowerCase(),
+  })
+  if (error) throw error
+  return data
+}
+
+/**
+ * Tap once during an active punch session. Chips -0.5 fame off the target
+ * (one fame every second tap). Returns { punches, total_deducted,
+ * remaining_seconds, expired }.
+ */
+export async function punch(sessionId) {
+  const { data, error } = await supabase.rpc('punch_target', { p_session_id: sessionId })
+  if (error) throw error
+  return data
 }
 
 /**
@@ -170,6 +203,16 @@ export async function usePetMedicine(itemId) {
  */
 export async function useMysteryBox(itemId) {
   const { data, error } = await supabase.rpc('use_mystery_box', { p_item_id: itemId })
+  if (error) throw error
+  return data?.[0] ?? null
+}
+
+/**
+ * Sell one unused inventory item for coins.
+ * Returns { sold_item_type, coins_awarded, new_balance }.
+ */
+export async function sellInventoryItem(itemId) {
+  const { data, error } = await supabase.rpc('sell_inventory_item', { p_item_id: itemId })
   if (error) throw error
   return data?.[0] ?? null
 }

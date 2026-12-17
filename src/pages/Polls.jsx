@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react'
-import { supabase } from '../supabaseClient'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import {
   getPollRows,
@@ -11,119 +10,225 @@ import {
   votePoll,
   uploadPollImage,
   joinContestPoll,
+  approveOption,
+  rejectOption,
 } from '../lib/polls'
 import { timeAgo } from '../lib/time'
+import Skeleton from '../components/motion/Skeleton'
 
 const PRESET_COLORS = ['#8B5CF6', '#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#D946EF']
 
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'live', label: 'Live' },
+  { key: 'weekly', label: 'Contests' },
+  { key: 'community', label: 'Community' },
+  { key: 'closed', label: 'Closed' },
+]
+
+const POLL_TYPES = [
+  { key: 'A', icon: '🗳️', title: 'Admin only', desc: 'You choose every option.' },
+  { key: 'B', icon: '💡', title: 'Community', desc: 'Anyone can suggest options.' },
+  { key: 'W', icon: '🏆', title: 'Weekly contest', desc: '10 coins to join · 500 prize.' },
+]
+
+const TYPE_META = {
+  A: { label: 'Topic', icon: '🗳️', className: 'border-heart-purple/30 bg-heart-purple/10 text-heart-purple' },
+  B: { label: 'Community', icon: '💡', className: 'border-sky-500/30 bg-sky-500/10 text-sky-600' },
+  W: { label: 'Weekly contest', icon: '🏆', className: 'border-amber-500/30 bg-amber-500/10 text-amber-600' },
+}
+
+const NOTICE_ICONS = { success: '✅', error: '⚠️', info: '💬' }
+
+const emptyOptions = () => [
+  { label: '', color: PRESET_COLORS[0], image_url: '' },
+  { label: '', color: PRESET_COLORS[1], image_url: '' },
+]
+
+const clampPct = (value) => Math.max(0, Math.min(100, value))
+const pctOf = (count, total) => (total > 0 ? clampPct((count / total) * 100) : 0)
+const formatPct = (value) => (value > 0 && value < 0.1 ? '<0.1' : value.toFixed(1))
+
+function Badge({ className = '', children }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.14em] ${className}`}
+    >
+      {children}
+    </span>
+  )
+}
+
+function StatTile({ value, label, accent = 'text-ink' }) {
+  return (
+    <div className="rounded-2xl border border-ink/10 bg-midnight-surface/70 px-3 py-2.5 backdrop-blur-sm">
+      <p className={`font-display text-xl font-black leading-none ${accent}`}>{value}</p>
+      <p className="mt-1 text-[9px] font-black uppercase tracking-[0.16em] text-muted">{label}</p>
+    </div>
+  )
+}
+
+function RankMedal({ rank }) {
+  const tone =
+    rank === 1
+      ? 'bg-gradient-to-br from-amber-200 to-amber-500 text-midnight shadow-lg shadow-amber-500/25'
+      : rank === 2
+        ? 'bg-gradient-to-br from-slate-100 to-slate-400 text-slate-900'
+        : rank === 3
+          ? 'bg-gradient-to-br from-orange-300 to-orange-500 text-midnight'
+          : 'bg-ink/[0.06] text-muted'
+
+  return (
+    <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-black ${tone}`}>
+      {rank}
+    </div>
+  )
+}
+
+function PollGlyph({ type }) {
+  const isContest = type === 'W'
+  const isCommunity = type === 'B'
+  return (
+    <div
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border text-lg ${
+        isContest
+          ? 'border-amber-500/30 bg-amber-500/10'
+          : isCommunity
+            ? 'border-sky-500/25 bg-sky-500/10'
+            : 'border-heart-purple/25 bg-heart-purple/10'
+      }`}
+    >
+      {isContest ? '🏆' : isCommunity ? '💡' : '🗳️'}
+    </div>
+  )
+}
+
+function OptionAvatar({ option }) {
+  const color = option.color || null
+  const style = color
+    ? { backgroundColor: `${color}22`, borderColor: `${color}55` }
+    : undefined
+
+  return option.image_url ? (
+    <img
+      src={option.image_url}
+      alt=""
+      loading="lazy"
+      className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-ink/10"
+    />
+  ) : (
+    <div
+      style={style}
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${
+        color ? '' : 'border-heart-purple/25 bg-heart-purple/10'
+      }`}
+    >
+      <span className="text-xs font-black uppercase text-ink">
+        {(option.label || '?').trim().charAt(0)}
+      </span>
+    </div>
+  )
+}
+
 export default function Polls() {
   const { profile } = useAuth()
+
   const [polls, setPolls] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [showSearch, setShowSearch] = useState(false)
+  const [showAdmin, setShowAdmin] = useState(false)
 
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState('all')
   const [expandedPolls, setExpandedPolls] = useState({})
+  const [showDescription, setShowDescription] = useState({})
+
+  const [votingKey, setVotingKey] = useState(null)
+  const [joiningId, setJoiningId] = useState(null)
+  const [submittingOptionId, setSubmittingOptionId] = useState(null)
+  const [busyOptionId, setBusyOptionId] = useState(null)
+  const [optionDrafts, setOptionDrafts] = useState({})
+
+  const [notice, setNotice] = useState(null)
+  const noticeTimer = useRef(null)
+  const requestRef = useRef(0)
+
+  // Admin studio form
   const [question, setQuestion] = useState('')
   const [description, setDescription] = useState('')
   const [pollImage, setPollImage] = useState('')
   const [isUploadingPollImage, setIsUploadingPollImage] = useState(false)
   const [pollType, setPollType] = useState('A')
-  const [options, setOptions] = useState([
-    { label: '', color: PRESET_COLORS[0], image_url: '' },
-    { label: '', color: PRESET_COLORS[1], image_url: '' },
-  ])
+  const [options, setOptions] = useState(emptyOptions)
+  const [publishing, setPublishing] = useState(false)
 
-  const [userOptionInput, setUserOptionInput] = useState({})
-  const [showDescription, setShowDescription] = useState({})
-  const [votingId, setVotingId] = useState(null)
-  const [joiningContest, setJoiningContest] = useState(null)
+  const notify = useCallback((message, type = 'info') => {
+    clearTimeout(noticeTimer.current)
+    setNotice({ message, type, id: Date.now() })
+    noticeTimer.current = setTimeout(() => setNotice(null), 4200)
+  }, [])
+
+  useEffect(() => () => clearTimeout(noticeTimer.current), [])
+
+  const fetchPolls = useCallback(async () => {
+    const requestId = ++requestRef.current
+    setLoading(true)
+    try {
+      const rows = await getPollRows()
+      if (requestId !== requestRef.current) return
+      setPolls(groupPolls(rows))
+      setError('')
+    } catch (err) {
+      if (requestId === requestRef.current) {
+        setError(err.message || 'Could not load polls.')
+      }
+    } finally {
+      if (requestId === requestRef.current) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    if (profile) {
-      setIsAdmin(profile.is_admin === true)
-    }
-    fetchPolls()
+    setIsAdmin(profile?.is_admin === true)
   }, [profile])
 
-  const togglePollExpand = (pollId) => {
-    setExpandedPolls((prev) => ({
-      ...prev,
-      [pollId]: !prev[pollId],
-    }))
+  useEffect(() => {
+    fetchPolls()
+  }, [fetchPolls, profile?.id])
+
+  const togglePoll = (pollId) => {
+    setExpandedPolls((prev) => ({ ...prev, [pollId]: !prev[pollId] }))
   }
 
-  const toggleDescription = (e, pollId) => {
-    e.stopPropagation()
-    setShowDescription((prev) => ({
-      ...prev,
-      [pollId]: !prev[pollId],
-    }))
+  const toggleDescription = (pollId) => {
+    setShowDescription((prev) => ({ ...prev, [pollId]: !prev[pollId] }))
   }
 
-  async function fetchPolls() {
-    try {
-      setLoading(true)
-      const rows = await getPollRows()
-      const grouped = groupPolls(rows)
-      setPolls(grouped)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleOptionChange = (index, field, value) => {
-    const updated = [...options]
-    updated[index][field] = value
-    setOptions(updated)
-  }
-
-  const handleImageUpload = async (index, file) => {
-    if (!file) return
-    handleOptionChange(index, 'uploading', true)
-    try {
-      const publicUrl = await uploadPollImage(file)
-      handleOptionChange(index, 'image_url', publicUrl)
-    } catch (err) {
-      alert(`Upload failed: ${err.message}`)
-    } finally {
-      handleOptionChange(index, 'uploading', false)
-    }
+  const updateOption = (index, patch) => {
+    setOptions((prev) => prev.map((opt, i) => (i === index ? { ...opt, ...patch } : opt)))
   }
 
   const addOptionField = () => {
-    const nextColor = PRESET_COLORS[options.length % PRESET_COLORS.length]
-    setOptions([...options, { label: '', color: nextColor, image_url: '' }])
+    setOptions((prev) => [
+      ...prev,
+      { label: '', color: PRESET_COLORS[prev.length % PRESET_COLORS.length], image_url: '' },
+    ])
   }
 
   const removeOptionField = (index) => {
-    if (options.length <= 2) return
-    setOptions(options.filter((_, i) => i !== index))
+    setOptions((prev) => (prev.length <= 2 ? prev : prev.filter((_, i) => i !== index)))
   }
 
-  const handleCreatePoll = async (e) => {
-    e.preventDefault()
-    if (!question.trim()) return alert('Please enter a question.')
-    const validOptions = options.filter((o) => o.label.trim() !== '')
-    if (validOptions.length < 2) return alert('Please provide at least 2 options.')
-
+  const handleOptionImageUpload = async (index, file) => {
+    if (!file) return
+    updateOption(index, { uploading: true })
     try {
-      await createPoll(question, validOptions, pollType, pollImage, description)
-      setQuestion('')
-      setDescription('')
-      setPollImage('')
-      setPollType('A')
-      setOptions([
-        { label: '', color: PRESET_COLORS[0], image_url: '' },
-        { label: '', color: PRESET_COLORS[1], image_url: '' },
-      ])
-      fetchPolls()
+      const publicUrl = await uploadPollImage(file)
+      updateOption(index, { image_url: publicUrl })
     } catch (err) {
-      alert(`Error: ${err.message}`)
+      notify(`Upload failed: ${err.message}`, 'error')
+    } finally {
+      updateOption(index, { uploading: false })
     }
   }
 
@@ -134,429 +239,1077 @@ export default function Polls() {
       const publicUrl = await uploadPollImage(file)
       setPollImage(publicUrl)
     } catch (err) {
-      alert(`Upload failed: ${err.message}`)
+      notify(`Upload failed: ${err.message}`, 'error')
     } finally {
       setIsUploadingPollImage(false)
     }
   }
 
-  const handleSubmitUserOption = async (pollId) => {
-    const label = userOptionInput[pollId]
-    if (!label || !label.trim()) return
+  const resetForm = () => {
+    setQuestion('')
+    setDescription('')
+    setPollImage('')
+    setPollType('A')
+    setOptions(emptyOptions())
+  }
+
+  const handleCreatePoll = async (e) => {
+    e.preventDefault()
+    if (!question.trim()) return notify('Add a question before publishing.', 'error')
+
+    const validOptions = options
+      .map((o) => ({ ...o, label: o.label.trim() }))
+      .filter((o) => o.label !== '')
+
+    if (validOptions.length < 2) {
+      return notify('A poll needs at least two options.', 'error')
+    }
+
+    setPublishing(true)
     try {
-      await submitOption(pollId, label.trim())
-      alert('Submitted for approval!')
-      setUserOptionInput({ ...userOptionInput, [pollId]: '' })
+      await createPoll(question, validOptions, pollType, pollImage, description)
+      resetForm()
+      notify('Poll published — it is live now.', 'success')
       fetchPolls()
     } catch (err) {
-      alert(`Error: ${err.message}`)
+      notify(err.message, 'error')
+    } finally {
+      setPublishing(false)
     }
   }
 
-  const handleVote = async (optionId, useCoin = false) => {
-    setVotingId(optionId)
+  const handleVote = async (option, useCoin = false) => {
+    if (!profile) return notify('Sign in to cast a vote.', 'error')
+    if (useCoin && (profile.coins ?? 0) < 1) {
+      return notify('You need at least 1 coin for an extra vote.', 'error')
+    }
+
+    const key = `${option.id}:${useCoin ? 'coin' : 'free'}`
+    setVotingKey(key)
     try {
-      await votePoll(optionId, useCoin)
+      await votePoll(option.id, useCoin)
+      notify(
+        useCoin ? 'Extra vote counted · −1 coin' : `Vote counted for “${option.label}”.`,
+        'success'
+      )
       await fetchPolls()
     } catch (err) {
-      alert(err.message)
+      notify(err.message, 'error')
     } finally {
-      setVotingId(null)
+      setVotingKey(null)
     }
   }
 
   const handleJoinContest = async (pollId) => {
-    if (!profile) return alert('Please log in first.')
-    if (profile.coins < 10) return alert('You need 10 coins to join this contest.')
-    if (!window.confirm('Join this weekly contest for 10 coins? You will be added as a candidate!')) return
+    if (!profile) return notify('Sign in to join the contest.', 'error')
+    if ((profile.coins ?? 0) < 10) {
+      return notify('You need 10 coins to join this contest.', 'error')
+    }
+    if (!window.confirm('Join this weekly contest for 10 coins? You will be added as a candidate.')) {
+      return
+    }
 
-    setJoiningContest(pollId)
+    setJoiningId(pollId)
     try {
       await joinContestPoll(pollId)
-      alert('You have joined the contest!')
+      notify('You are in the contest. Good luck!', 'success')
       fetchPolls()
     } catch (err) {
-      alert(err.message)
+      notify(err.message, 'error')
     } finally {
-      setJoiningContest(null)
+      setJoiningId(null)
     }
   }
 
-  const handleClose = async (pollId) => {
-    if (!window.confirm('Toggle close status for this poll?')) return
+  const handleSubmitUserOption = async (pollId) => {
+    const label = (optionDrafts[pollId] || '').trim()
+    if (!label) return
+
+    setSubmittingOptionId(pollId)
     try {
-      await closePoll(pollId)
+      await submitOption(pollId, label)
+      setOptionDrafts((prev) => ({ ...prev, [pollId]: '' }))
+      notify('Suggestion sent for review.', 'success')
       fetchPolls()
     } catch (err) {
-      alert(err.message)
+      notify(err.message, 'error')
+    } finally {
+      setSubmittingOptionId(null)
+    }
+  }
+
+  const handleApproveOption = async (optionId) => {
+    setBusyOptionId(optionId)
+    try {
+      await approveOption(optionId)
+      notify('Option approved.', 'success')
+      fetchPolls()
+    } catch (err) {
+      notify(err.message, 'error')
+    } finally {
+      setBusyOptionId(null)
+    }
+  }
+
+  const handleRejectOption = async (optionId) => {
+    if (!window.confirm('Reject this suggested option? It will be removed.')) return
+    setBusyOptionId(optionId)
+    try {
+      await rejectOption(optionId)
+      notify('Suggestion rejected.', 'info')
+      fetchPolls()
+    } catch (err) {
+      notify(err.message, 'error')
+    } finally {
+      setBusyOptionId(null)
+    }
+  }
+
+  const handleClose = async (poll) => {
+    const message =
+      poll.type === 'W'
+        ? 'Close this contest? Voting stops and the leader is paid the 500 coin prize.'
+        : 'Close this poll? Voting will stop.'
+    if (!window.confirm(message)) return
+
+    try {
+      await closePoll(poll.id)
+      notify('Poll closed.', 'success')
+      fetchPolls()
+    } catch (err) {
+      notify(err.message, 'error')
     }
   }
 
   const handleDelete = async (pollId) => {
-    if (!window.confirm('Delete this poll and all its data? This cannot be undone.')) return
+    if (!window.confirm('Delete this poll and all its votes? This cannot be undone.')) return
     try {
       await deletePoll(pollId)
+      notify('Poll deleted.', 'info')
       fetchPolls()
     } catch (err) {
-      alert(err.message)
+      notify(err.message, 'error')
     }
   }
 
-  const filteredPolls = polls.filter((poll) =>
-    poll.question.toLowerCase().includes(searchQuery.toLowerCase())
+  const stats = useMemo(() => {
+    const totalVotes = polls.reduce(
+      (sum, poll) => sum + poll.options.reduce((acc, opt) => acc + (opt.vote_count || 0), 0),
+      0
+    )
+    const liveContests = polls.filter((poll) => poll.type === 'W' && !poll.closed_at).length
+    return { topics: polls.length, totalVotes, liveContests }
+  }, [polls])
+
+  const filterCounts = useMemo(
+    () => ({
+      all: polls.length,
+      live: polls.filter((poll) => !poll.closed_at).length,
+      weekly: polls.filter((poll) => poll.type === 'W').length,
+      community: polls.filter((poll) => poll.type === 'B').length,
+      closed: polls.filter((poll) => poll.closed_at).length,
+    }),
+    [polls]
   )
 
-  if (loading && polls.length === 0) {
-    return (
-      <div className="max-w-2xl mx-auto px-6 py-20 text-center space-y-4">
-        <div className="w-10 h-10 border-4 border-heart-purple border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-muted font-mono text-xs uppercase tracking-widest">Loading ranking data...</p>
-      </div>
-    )
-  }
+  const visiblePolls = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+
+    return polls
+      .filter((poll) => {
+        if (filter === 'live' && poll.closed_at) return false
+        if (filter === 'weekly' && poll.type !== 'W') return false
+        if (filter === 'community' && poll.type !== 'B') return false
+        if (filter === 'closed' && !poll.closed_at) return false
+
+        if (!needle) return true
+        return (
+          poll.question?.toLowerCase().includes(needle) ||
+          poll.description?.toLowerCase().includes(needle) ||
+          poll.options.some((opt) => opt.label?.toLowerCase().includes(needle))
+        )
+      })
+      .sort((a, b) => {
+        const closedDelta = Number(!!a.closed_at) - Number(!!b.closed_at)
+        if (closedDelta !== 0) return closedDelta
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0)
+      })
+  }, [polls, filter, query])
+
+  const hasActiveFilters = query.trim() !== '' || filter !== 'all'
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8 space-y-8 pb-32">
-      {/* K-POP JUICE STYLE HEADER */}
-      <section className="text-center space-y-1 relative">
-        <div className="absolute right-0 top-1">
-          <button
-            onClick={() => setShowSearch(!showSearch)}
-            className={`w-9 h-9 flex items-center justify-center rounded-full border transition-all ${
-              showSearch
-                ? 'bg-heart-purple border-heart-purple text-white shadow-glow-purple'
-                : 'border-white/10 text-muted hover:border-heart-purple/40 hover:text-ink'
-            }`}
-            title="Search Rankings"
-          >
-            <span className="text-sm">🔍</span>
-          </button>
+    <div className="mx-auto max-w-3xl space-y-5 px-4 pb-32 pt-6 sm:pt-8">
+      {/* ---------------- Hero ---------------- */}
+      <section className="relative overflow-hidden rounded-3xl border border-heart-purple/25 bg-gradient-to-br from-heart-purple/25 via-heart-purple/5 to-transparent p-5 sm:p-7">
+        <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-heart-purple/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-12 h-44 w-44 rounded-full bg-heart-red/10 blur-3xl" />
+
+        <div className="relative space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-heart-purple/30 bg-heart-purple/10 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.2em] text-heart-purple">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-heart-purple" />
+              Live community board
+            </span>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowAdmin((prev) => !prev)}
+                aria-expanded={showAdmin}
+                className={`rounded-full border px-3 py-1 text-[9px] font-black uppercase tracking-[0.18em] transition-colors ${
+                  showAdmin
+                    ? 'border-heart-purple bg-heart-purple text-midnight'
+                    : 'border-ink/15 bg-ink/[0.04] text-muted hover:border-heart-purple/40 hover:text-ink'
+                }`}
+              >
+                {showAdmin ? 'Hide studio' : 'Admin studio'}
+              </button>
+            )}
+          </div>
+
+          <div>
+            <h1 className="font-display text-4xl font-black italic leading-none tracking-tight text-ink sm:text-5xl">
+              Polls
+            </h1>
+            <p className="mt-2 max-w-md text-xs leading-relaxed text-muted sm:text-sm">
+              Vote for the people, topics and moments the community is talking about — then see who
+              tops the board.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <StatTile value={stats.topics.toLocaleString()} label="Topics" />
+            <StatTile
+              value={stats.totalVotes.toLocaleString()}
+              label="Votes"
+              accent="text-heart-purple"
+            />
+            <StatTile
+              value={stats.liveContests.toLocaleString()}
+              label="Contests"
+              accent="text-amber-600"
+            />
+          </div>
         </div>
-        <div className="inline-block bg-heart-purple/10 px-3 py-1 rounded-full border border-heart-purple/20 mb-2">
-           <span className="text-[10px] font-black text-heart-purple uppercase tracking-[0.2em]">Community Ranking</span>
-        </div>
-        <h1 className="text-4xl font-display font-black text-ink italic tracking-tight">VOTING LIST</h1>
-        <div className="h-1 w-20 bg-heart-purple mx-auto rounded-full" />
       </section>
 
-      {/* Admin Form - Compacted */}
-      {isAdmin && (
-        <section className="card p-5 border-heart-purple/30 bg-midnight-surface/50 shadow-xl space-y-4">
-          <button
-            onClick={() => setIsAdmin(!isAdmin)}
-            className="w-full py-2 text-[10px] font-black uppercase tracking-widest text-muted hover:text-ink transition-colors"
-          >
-            Hide Admin Tools
-          </button>
-          <form onSubmit={handleCreatePoll} className="space-y-4">
-            <div className="flex gap-4 items-start">
-              <div className="relative group shrink-0">
-                <div className={`w-16 h-16 rounded-2xl bg-white/5 border-2 border-dashed border-white/20 flex items-center justify-center overflow-hidden transition-all group-hover:border-heart-purple/50 ${pollImage ? 'border-solid border-heart-purple' : ''}`}>
+      {/* ---------------- Notice ---------------- */}
+      {notice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 top-20 z-[70] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 animate-riseIn"
+        >
+          <div className="flex items-start gap-2.5 rounded-2xl border border-ink/10 bg-midnight-surface/95 px-3.5 py-3 text-xs font-semibold text-ink shadow-2xl backdrop-blur-md">
+            <span aria-hidden="true">{NOTICE_ICONS[notice.type] || NOTICE_ICONS.info}</span>
+            <p className="min-w-0 flex-1 leading-snug">{notice.message}</p>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss notification"
+              className="shrink-0 text-muted transition-colors hover:text-ink"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------- Admin studio ---------------- */}
+      {isAdmin && showAdmin && (
+        <section className="card animate-riseIn overflow-hidden border-heart-purple/25">
+          <div className="flex items-center justify-between gap-3 border-b border-ink/10 bg-heart-purple/[0.06] px-4 py-3">
+            <div>
+              <h2 className="font-display text-sm font-black uppercase tracking-[0.16em] text-ink">
+                New poll
+              </h2>
+              <p className="text-[10px] text-muted">Publish a ranking in a few taps.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAdmin(false)}
+              className="rounded-lg border border-ink/15 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.16em] text-muted transition-colors hover:text-ink"
+            >
+              Close
+            </button>
+          </div>
+
+          <form onSubmit={handleCreatePoll} className="space-y-4 p-4">
+            <div className="flex gap-3">
+              <div className="relative shrink-0">
+                <label
+                  className={`flex h-20 w-20 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed transition-colors ${
+                    pollImage
+                      ? 'border-solid border-heart-purple/50'
+                      : 'border-ink/20 bg-ink/[0.03] hover:border-heart-purple/40'
+                  }`}
+                  title="Upload a cover image"
+                >
                   {isUploadingPollImage ? (
-                    <div className="w-4 h-4 border-2 border-heart-purple border-t-transparent rounded-full animate-spin" />
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-heart-purple border-t-transparent" />
                   ) : pollImage ? (
-                    <img src={pollImage} className="w-full h-full object-cover" />
+                    <img src={pollImage} alt="" className="h-full w-full object-cover" />
                   ) : (
-                    <span className="text-xl">🖼️</span>
+                    <span className="flex flex-col items-center gap-0.5 text-muted">
+                      <span className="text-lg">🖼️</span>
+                      <span className="text-[8px] font-black uppercase tracking-wider">Cover</span>
+                    </span>
                   )}
-                </div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                  onChange={(e) => handlePollImageUpload(e.target.files?.[0])}
-                />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handlePollImageUpload(e.target.files?.[0])}
+                  />
+                </label>
                 {pollImage && (
                   <button
                     type="button"
                     onClick={() => setPollImage('')}
-                    className="absolute -top-1 -right-1 w-5 h-5 bg-heart-red rounded-full text-[10px] flex items-center justify-center shadow-lg"
+                    aria-label="Remove cover image"
+                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-heart-red text-[9px] text-white shadow-lg"
                   >
                     ✕
                   </button>
                 )}
               </div>
-              <input
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Topic Title (e.g. Best Visual of the Month)"
-                className="flex-1 input-field !py-3 font-bold text-sm h-[64px]"
-                required
-              />
+
+              <div className="min-w-0 flex-1 space-y-2">
+                <input
+                  type="text"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder="What are we ranking?"
+                  aria-label="Poll question"
+                  className="input-field !py-2.5 text-sm font-bold"
+                  required
+                />
+                <p className="text-[10px] leading-snug text-muted">
+                  Keep it short and specific — the title is the hook.
+                </p>
+              </div>
             </div>
+
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Detailed description or rules (optional)..."
-              className="w-full input-field !py-3 text-xs min-h-[80px] resize-none"
+              placeholder="Rules, context or prize details (optional)…"
+              aria-label="Poll description"
+              className="input-field min-h-[70px] resize-none text-xs"
             />
-            <div className="grid gap-2">
+
+            <div>
+              <p className="mb-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-muted">
+                Poll mode
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {POLL_TYPES.map((type) => {
+                  const active = pollType === type.key
+                  return (
+                    <button
+                      key={type.key}
+                      type="button"
+                      onClick={() => setPollType(type.key)}
+                      aria-pressed={active}
+                      className={`rounded-xl border p-2.5 text-left transition-all ${
+                        active
+                          ? 'border-heart-purple bg-heart-purple/10'
+                          : 'border-ink/10 bg-ink/[0.03] hover:border-ink/20'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span aria-hidden="true">{type.icon}</span>
+                        <span
+                          className={`text-[9px] font-black uppercase tracking-[0.14em] ${
+                            active ? 'text-heart-purple' : 'text-ink'
+                          }`}
+                        >
+                          {type.title}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-snug text-muted">
+                        {type.desc}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
+                Options
+              </p>
               {options.map((opt, idx) => (
-                <div key={idx} className="flex gap-2 items-center bg-white/5 p-2 rounded-xl border border-white/5">
-                  <input type="color" value={opt.color} onChange={(e) => handleOptionChange(idx, 'color', e.target.value)} className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-none" />
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 rounded-xl border border-ink/10 bg-ink/[0.03] p-1.5"
+                >
+                  <label
+                    className="relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-ink/20 bg-ink/[0.04] text-sm"
+                    title="Upload an option image"
+                  >
+                    {opt.image_url ? (
+                      <img src={opt.image_url} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span aria-hidden="true">📷</span>
+                    )}
+                    {opt.uploading && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-midnight/70">
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-heart-purple border-t-transparent" />
+                      </span>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleOptionImageUpload(idx, e.target.files?.[0])}
+                    />
+                  </label>
+
+                  <input
+                    type="color"
+                    value={opt.color}
+                    onChange={(e) => updateOption(idx, { color: e.target.value })}
+                    aria-label={`Color for option ${idx + 1}`}
+                    className="h-7 w-7 shrink-0 cursor-pointer rounded-full border border-ink/10 bg-transparent p-0"
+                  />
+
                   <input
                     type="text"
                     value={opt.label}
-                    onChange={(e) => handleOptionChange(idx, 'label', e.target.value)}
-                    placeholder={`Name ${idx + 1}`}
-                    className="flex-1 bg-transparent border-none p-0 text-xs font-bold text-ink focus:ring-0"
+                    onChange={(e) => updateOption(idx, { label: e.target.value })}
+                    placeholder={`Option ${idx + 1}`}
+                    aria-label={`Option ${idx + 1} name`}
+                    className="min-w-0 flex-1 bg-transparent px-1 text-xs font-bold text-ink outline-none placeholder:text-muted/50"
                     required
                   />
-                  <label className="cursor-pointer text-[9px] font-black text-heart-purple">
-                    📷
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(idx, e.target.files?.[0])} />
-                  </label>
+
                   {options.length > 2 && (
-                    <button type="button" onClick={() => removeOptionField(idx)} className="text-muted hover:text-heart-red">✕</button>
+                    <button
+                      type="button"
+                      onClick={() => removeOptionField(idx)}
+                      aria-label={`Remove option ${idx + 1}`}
+                      className="px-1.5 text-muted transition-colors hover:text-heart-red"
+                    >
+                      ✕
+                    </button>
                   )}
                 </div>
               ))}
-              <button type="button" onClick={addOptionField} className="text-[10px] font-black text-muted py-2 border border-dashed border-white/10 rounded-xl">+ Add Row</button>
-            </div>
-            <div className="flex gap-2">
+
               <button
                 type="button"
-                onClick={() => setPollType('A')}
-                className={`flex-1 py-2 text-[10px] font-black rounded-xl border transition-all ${pollType === 'A' ? 'bg-heart-purple text-white border-heart-purple' : 'bg-white/5 text-muted border-white/5'}`}
+                onClick={addOptionField}
+                className="w-full rounded-xl border border-dashed border-ink/15 py-2 text-[9px] font-black uppercase tracking-[0.18em] text-muted transition-colors hover:border-heart-purple/40 hover:text-ink"
               >
-                ADMIN ONLY
-              </button>
-              <button
-                type="button"
-                onClick={() => setPollType('B')}
-                className={`flex-1 py-2 text-[10px] font-black rounded-xl border transition-all ${pollType === 'B' ? 'bg-heart-purple text-white border-heart-purple' : 'bg-white/5 text-muted border-white/5'}`}
-              >
-                USER SUGGEST
-              </button>
-              <button
-                type="button"
-                onClick={() => setPollType('W')}
-                className={`flex-1 py-2 text-[10px] font-black rounded-xl border transition-all ${pollType === 'W' ? 'bg-heart-purple text-white border-heart-purple' : 'bg-white/5 text-muted border-white/5'}`}
-              >
-                WEEKLY CONTEST
+                + Add option
               </button>
             </div>
-            <button type="submit" className="btn-primary w-full py-3 text-xs font-black uppercase shadow-glow-purple">Publish Ranking</button>
+
+            <button
+              type="submit"
+              disabled={publishing}
+              className="btn-primary w-full !py-3 text-[10px] font-black uppercase tracking-[0.2em]"
+            >
+              {publishing ? 'Publishing…' : 'Publish poll'}
+            </button>
           </form>
         </section>
       )}
 
-      {/* Search Bar */}
-      {showSearch && (
-        <div className="relative animate-in slide-in-from-top-2 fade-in duration-300">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">🔍</span>
-          <input
-            type="text"
-            autoFocus
-            placeholder="SEARCH RANKINGS..."
-            className="w-full bg-midnight-surface border border-midnight-border rounded-2xl py-3 pl-12 pr-4 text-xs font-black text-ink outline-none focus:ring-2 ring-heart-purple/40 transition-all uppercase placeholder:opacity-20"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-muted hover:text-ink text-[10px] font-black"
+      {/* ---------------- Toolbar ---------------- */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <svg
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
             >
-              CLEAR
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search polls and options…"
+              aria-label="Search polls"
+              className="input-field !py-2.5 pl-10 pr-10 text-xs font-semibold"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-black text-muted transition-colors hover:text-ink"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={fetchPolls}
+            disabled={loading}
+            aria-label="Refresh polls"
+            className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-ink/[0.04] text-muted transition-colors hover:border-heart-purple/40 hover:text-ink disabled:opacity-50"
+          >
+            <svg
+              className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {FILTERS.map((item) => {
+            const active = filter === item.key
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setFilter(item.key)}
+                aria-pressed={active}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.16em] transition-colors ${
+                  active
+                    ? 'border-transparent bg-ink text-midnight'
+                    : 'border-ink/10 bg-ink/[0.04] text-muted hover:border-ink/20 hover:text-ink'
+                }`}
+              >
+                {item.label}
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[8px] ${
+                    active ? 'bg-midnight/15 text-midnight' : 'bg-ink/10 text-muted'
+                  }`}
+                >
+                  {filterCounts[item.key]}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* ---------------- Content ---------------- */}
+      {loading && polls.length === 0 ? (
+        <div className="space-y-3">
+          <Skeleton className="h-40 w-full rounded-3xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
+        </div>
+      ) : error && polls.length === 0 ? (
+        <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-heart-red/10 text-2xl">
+            ⚠️
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-display text-lg font-black text-ink">Could not load polls</h3>
+            <p className="max-w-xs text-xs leading-relaxed text-muted">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={fetchPolls}
+            className="rounded-xl border border-ink/15 px-4 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-ink transition-colors hover:border-heart-purple/40"
+          >
+            Try again
+          </button>
+        </div>
+      ) : visiblePolls.length === 0 ? (
+        <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-heart-purple/10 text-2xl">
+            🗳️
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-display text-lg font-black text-ink">
+              {hasActiveFilters ? 'No polls match that' : 'No polls yet'}
+            </h3>
+            <p className="max-w-xs text-xs leading-relaxed text-muted">
+              {hasActiveFilters
+                ? 'Try a different filter or search term.'
+                : isAdmin
+                  ? 'Open the admin studio to publish the first ranking.'
+                  : 'Check back soon — a new ranking is on the way.'}
+            </p>
+          </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('')
+                setFilter('all')
+              }}
+              className="rounded-xl border border-ink/15 px-4 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-ink transition-colors hover:border-heart-purple/40"
+            >
+              Clear filters
             </button>
           )}
         </div>
-      )}
+      ) : (
+        <div className="space-y-3">
+          {visiblePolls.map((poll, pollIndex) => {
+            const isClosed = !!poll.closed_at
+            const isExpanded = !!expandedPolls[poll.id]
+            const typeMeta = TYPE_META[poll.type] || TYPE_META.A
+            const displayOptions = poll.options
+              .filter((opt) => opt.is_approved !== false || isAdmin)
+              .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
+            const totalVotes = displayOptions.reduce((sum, opt) => sum + (opt.vote_count || 0), 0)
+            const leader = displayOptions[0]
+            const runnerUp = displayOptions[1]
+            const leaderGap = leader && runnerUp ? leader.vote_count - runnerUp.vote_count : 0
+            const pendingCount = poll.options.filter((opt) => opt.is_approved === false).length
+            const leaderPct = leader ? pctOf(leader.vote_count, totalVotes) : 0
+            const hasVoted = !!poll.my_option_id
 
-      {/* Rankings List */}
-      <div className="space-y-8">
-        {filteredPolls.map((poll) => {
-          const totalVotes = poll.options.reduce((acc, curr) => acc + (curr.vote_count || 0), 0)
-          const isExpanded = !!expandedPolls[poll.id]
-          const isClosed = !!poll.closed_at
-
-          // Sorted options for ranking
-          const sortedOptions = [...poll.options].sort((a, b) => b.vote_count - a.vote_count)
-
-          return (
-            <div key={poll.id} className="space-y-4">
-              {/* Poll Header Card */}
-              <div
-                onClick={() => togglePollExpand(poll.id)}
-                className={`card p-6 bg-gradient-to-r from-heart-purple/10 to-transparent border-heart-purple/20 cursor-pointer hover:border-heart-purple/40 transition-all ${isClosed ? 'opacity-60' : ''}`}
+            return (
+              <article
+                key={poll.id}
+                className={`card animate-riseIn overflow-hidden ${isClosed ? 'opacity-75' : ''}`}
+                style={{ animationDelay: `${Math.min(pollIndex, 6) * 45}ms` }}
               >
-                <div className="flex justify-between items-start">
-                   <div className="flex gap-4">
-                      {poll.image_url && (
-                        <img src={poll.image_url} alt="" className="w-16 h-16 rounded-xl object-cover border border-white/10 shadow-lg shrink-0" />
+                {/* Cover */}
+                {poll.image_url && (
+                  <div className="relative h-32 w-full overflow-hidden sm:h-40">
+                    <img
+                      src={poll.image_url}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-midnight-surface via-midnight-surface/40 to-transparent" />
+                    <div className="absolute inset-x-4 top-4 flex flex-wrap gap-1.5">
+                      <Badge className={typeMeta.className}>
+                        <span aria-hidden="true">{typeMeta.icon}</span>
+                        {typeMeta.label}
+                      </Badge>
+                      {isClosed && (
+                        <Badge className="border-heart-red/30 bg-heart-red/10 text-heart-red">
+                          Closed
+                        </Badge>
                       )}
-                      <div className="space-y-2">
-                         <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-black text-white px-2 py-0.5 rounded tracking-tighter uppercase ${poll.type === 'W' ? 'bg-amber-500' : 'bg-heart-purple'}`}>
-                              {poll.type === 'W' ? 'Weekly Contest' : 'Topic'}
-                            </span>
-                            {isClosed && <span className="text-[10px] font-black bg-heart-red text-white px-2 py-0.5 rounded tracking-tighter uppercase">Closed</span>}
-                            {poll.type === 'W' && !isClosed && (
-                              <span className="text-[10px] font-black text-amber-500 animate-pulse uppercase tracking-widest">Prize: 500 🪙</span>
+                      {poll.type === 'W' && !isClosed && (
+                        <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-600">
+                          500 🪙 prize
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="p-4 sm:p-5">
+                  <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => togglePoll(poll.id)}
+                      aria-expanded={isExpanded}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                    >
+                      {!poll.image_url && <PollGlyph type={poll.type} />}
+
+                      <div className="min-w-0 flex-1">
+                        {!poll.image_url && (
+                          <div className="mb-1.5 flex flex-wrap gap-1.5">
+                            <Badge className={typeMeta.className}>{typeMeta.label}</Badge>
+                            {isClosed && (
+                              <Badge className="border-heart-red/30 bg-heart-red/10 text-heart-red">
+                                Closed
+                              </Badge>
                             )}
-                         </div>
-                         <h3 className="text-2xl font-display font-black text-ink leading-none">{poll.question.toUpperCase()}</h3>
-                         {poll.description && (
-                            <div className="flex flex-col items-start gap-1">
-                               <button
-                                 onClick={(e) => toggleDescription(e, poll.id)}
-                                 className="text-[9px] font-black text-heart-purple uppercase tracking-widest hover:underline"
-                               >
-                                 {showDescription[poll.id] ? 'Hide Info [-]' : 'Show Info [+]'}
-                               </button>
-                               {showDescription[poll.id] && (
-                                 <p className="text-[11px] font-medium text-ink/70 bg-white/5 p-2 rounded-lg border border-white/5 animate-in fade-in slide-in-from-top-1 duration-200">
-                                   {poll.description}
-                                 </p>
-                               )}
-                            </div>
-                         )}
-                         <p className="text-[10px] font-black text-muted uppercase tracking-widest">
-                           Total {totalVotes.toLocaleString()} Votes • {timeAgo(poll.created_at)}
-                         </p>
+                            {poll.type === 'W' && !isClosed && (
+                              <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-600">
+                                500 🪙 prize
+                              </Badge>
+                            )}
+                          </div>
+                        )}
+
+                        <h2 className="font-display text-lg font-black leading-tight text-ink sm:text-2xl">
+                          {poll.question}
+                        </h2>
+
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+                          <span>{totalVotes.toLocaleString()} votes</span>
+                          <span className="h-1 w-1 rounded-full bg-muted/50" aria-hidden="true" />
+                          <span>
+                            {displayOptions.length} {displayOptions.length === 1 ? 'option' : 'options'}
+                          </span>
+                          {poll.created_at && (
+                            <>
+                              <span className="h-1 w-1 rounded-full bg-muted/50" aria-hidden="true" />
+                              <span>{timeAgo(poll.created_at)}</span>
+                            </>
+                          )}
+                          {hasVoted && !isClosed && (
+                            <>
+                              <span className="h-1 w-1 rounded-full bg-muted/50" aria-hidden="true" />
+                              <span className="text-emerald-600">✓ Voted today</span>
+                            </>
+                          )}
+                          {isAdmin && pendingCount > 0 && (
+                            <>
+                              <span className="h-1 w-1 rounded-full bg-muted/50" aria-hidden="true" />
+                              <span className="text-amber-600">{pendingCount} pending</span>
+                            </>
+                          )}
+                        </div>
                       </div>
-                   </div>
-                   <div className="w-10 h-10 rounded-full border-2 border-heart-purple/20 flex items-center justify-center text-heart-purple shrink-0">
-                      {isExpanded ? '▲' : '▼'}
-                   </div>
-                </div>
-              </div>
+                    </button>
 
-              {/* Ranking Rows */}
-              {isExpanded && (
-                <div className="space-y-3 animate-in fade-in slide-in-from-top-4 duration-500">
-                  {sortedOptions.map((option, index) => {
-                    const pct = totalVotes > 0 ? ((option.vote_count / totalVotes) * 100).toFixed(1) : '0.0'
-                    const isSelected = poll.my_option_id === option.id
-                    const isVoting = votingId === option.id
-                    const rank = index + 1
+                    <button
+                      type="button"
+                      onClick={() => togglePoll(poll.id)}
+                      aria-expanded={isExpanded}
+                      aria-label={isExpanded ? 'Collapse poll' : 'Expand poll'}
+                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-ink/[0.04] text-muted transition-colors hover:border-heart-purple/40 hover:text-ink"
+                    >
+                      <svg
+                        className={`h-4 w-4 transition-transform duration-300 ${
+                          isExpanded ? 'rotate-180' : ''
+                        }`}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
 
-                    // Vote Gap calculation
-                    const nextOption = sortedOptions[index + 1]
-                    const prevOption = sortedOptions[index - 1]
-                    const gapToNext = nextOption ? option.vote_count - nextOption.vote_count : null
-                    const gapToLeader = index > 0 ? sortedOptions[0].vote_count - option.vote_count : null
+                  {/* Description */}
+                  {poll.description && (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleDescription(poll.id)}
+                        aria-expanded={!!showDescription[poll.id]}
+                        className="text-[9px] font-black uppercase tracking-[0.16em] text-heart-purple transition-opacity hover:opacity-80"
+                      >
+                        {showDescription[poll.id] ? '− Hide details' : '+ About this poll'}
+                      </button>
+                      {showDescription[poll.id] && (
+                        <p className="mt-1.5 animate-fadeIn rounded-xl border border-ink/10 bg-ink/[0.03] p-2.5 text-[11px] leading-relaxed text-ink/80">
+                          {poll.description}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
-                    return (
-                      <div key={option.id} className={`card p-3 flex items-center gap-3 border-white/5 relative overflow-hidden transition-all ${isSelected ? 'ring-2 ring-heart-purple border-transparent bg-heart-purple/5' : 'bg-midnight-surface/30'}`}>
-
-                        {/* RANK NUMBER */}
-                        <div className="w-8 text-center shrink-0">
-                           <span className={`text-xl font-display font-black italic ${rank === 1 ? 'text-amber-400' : rank === 2 ? 'text-slate-300' : rank === 3 ? 'text-amber-700' : 'text-muted'}`}>
-                              {rank}
-                           </span>
-                        </div>
-
-                        {/* SUBJECT IMAGE */}
-                        <div className="relative shrink-0">
-                           {option.image_url ? (
-                             <img src={option.image_url} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-white/10 shadow-lg" />
-                           ) : (
-                             <div className="w-12 h-12 rounded-full bg-heart-purple/20 border-2 border-heart-purple/10 flex items-center justify-center text-xl">🌟</div>
-                           )}
-                           {isSelected && (
-                             <div className="absolute -top-1 -right-1 w-5 h-5 bg-heart-purple rounded-full flex items-center justify-center border-2 border-midnight shadow-lg">
-                                <span className="text-[8px]">✅</span>
-                             </div>
-                           )}
-                        </div>
-
-                        {/* DATA & PROGRESS */}
-                        <div className="flex-1 min-w-0 flex flex-col justify-center">
-                           <div className="flex justify-between items-start gap-1">
-                              <div className="min-w-0 flex-1">
-                                 <h4 className="text-[13px] font-black text-ink truncate leading-none mb-1">{option.label.toUpperCase()}</h4>
-                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <span className="text-[10px] font-mono font-black text-heart-purple">{pct}%</span>
-                                    <span className="text-[9px] font-bold text-muted uppercase tracking-tighter">({option.vote_count.toLocaleString()})</span>
-                                    {gapToLeader !== null && (
-                                      <span className="text-[9px] font-black text-heart-red uppercase whitespace-nowrap">-{gapToLeader.toLocaleString()}</span>
-                                    )}
-                                    {rank === 1 && totalVotes > 0 && (
-                                      <span className="text-[9px] font-black text-emerald-400 uppercase tracking-tighter animate-pulse">👑</span>
-                                    )}
-                                 </div>
-                              </div>
-                           </div>
-
-                           {/* BAR */}
-                           <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden mt-2">
+                  {/* Leader preview (collapsed) */}
+                  {!isExpanded && leader && (
+                    <div className="mt-3 rounded-xl border border-ink/10 bg-ink/[0.03] p-2.5">
+                      {totalVotes > 0 ? (
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-sm" aria-hidden="true">
+                            {!isClosed && leaderGap > 0 ? '👑' : '🎯'}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="truncate text-xs font-bold text-ink">
+                                {leader.label || 'Untitled option'}
+                              </span>
+                              <span className="shrink-0 font-mono text-[10px] font-black text-heart-purple">
+                                {formatPct(leaderPct)}%
+                              </span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink/10">
                               <div
-                                className="h-full bg-heart-purple rounded-full transition-all duration-1000 origin-left"
-                                style={{ width: `${pct}%`, backgroundColor: option.color || '#8B5CF6' }}
+                                className="h-full rounded-full transition-all duration-700"
+                                style={{
+                                  width: `${leaderPct > 0 ? Math.max(leaderPct, 2) : 0}%`,
+                                  backgroundColor: leader.color || 'var(--color-heart-purple)',
+                                }}
                               />
-                           </div>
+                            </div>
+                          </div>
                         </div>
+                      ) : (
+                        <p className="py-0.5 text-center text-[9px] font-black uppercase tracking-[0.18em] text-muted">
+                          No votes yet — be the first
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => togglePoll(poll.id)}
+                        className="mt-2 w-full text-center text-[9px] font-black uppercase tracking-[0.2em] text-muted transition-colors hover:text-heart-purple"
+                      >
+                        See full ranking →
+                      </button>
+                    </div>
+                  )}
 
-                        {/* VOTE BUTTONS AREA */}
-                        {!isClosed && (
-                                <div className="flex items-center gap-1.5 shrink-0 pl-1">
+                  {/* Full ranking */}
+                  {isExpanded && (
+                    <div className="mt-4 space-y-2 animate-fadeIn">
+                      {displayOptions.length === 0 && (
+                        <p className="rounded-xl border border-dashed border-ink/15 p-4 text-center text-[11px] text-muted">
+                          No options have been added yet.
+                        </p>
+                      )}
+
+                      {displayOptions.map((option, index) => {
+                        const pct = pctOf(option.vote_count, totalVotes)
+                        const isSelected = poll.my_option_id === option.id
+                        const isPending = option.is_approved === false
+                        const isVotingFree = votingKey === `${option.id}:free`
+                        const isVotingCoin = votingKey === `${option.id}:coin`
+                        const gap = index > 0 && leader ? leader.vote_count - option.vote_count : 0
+                        const barColor = option.color || 'var(--color-heart-purple)'
+                        const barGlow =
+                          index === 0 && totalVotes > 0 && option.color
+                            ? `0 0 14px ${option.color}66`
+                            : undefined
+
+                        return (
+                          <div
+                            key={option.id}
+                            className={`rounded-2xl border p-2.5 transition-colors sm:p-3 ${
+                              isSelected
+                                ? 'border-heart-purple/50 bg-heart-purple/10'
+                                : isPending
+                                  ? 'border-dashed border-amber-500/30 bg-amber-500/5'
+                                  : 'border-ink/10 bg-ink/[0.025]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <RankMedal rank={index + 1} />
+                              <OptionAvatar option={option} />
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <p
+                                        className={`truncate text-[13px] font-bold ${
+                                          isPending ? 'text-muted' : 'text-ink'
+                                        }`}
+                                      >
+                                        {option.label || 'Untitled option'}
+                                      </p>
+                                      {isPending && (
+                                        <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-amber-600">
+                                          Pending
+                                        </span>
+                                      )}
+                                      {isSelected && (
+                                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-emerald-600">
+                                          Your vote
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10px] font-medium text-muted">
+                                      <span className="font-mono">
+                                        {(option.vote_count || 0).toLocaleString()} votes
+                                      </span>
+                                      {index === 0 && totalVotes > 0 && runnerUp && (
+                                        <span
+                                          className={
+                                            leaderGap > 0
+                                              ? 'font-bold text-emerald-600'
+                                              : 'font-bold text-amber-600'
+                                          }
+                                        >
+                                          · {leaderGap > 0 ? `+${leaderGap} ahead` : 'tied'}
+                                        </span>
+                                      )}
+                                      {gap > 0 && <span>· {gap.toLocaleString()} behind</span>}
+                                    </p>
+                                  </div>
+
+                                  <span className="shrink-0 font-display text-lg font-black leading-none text-ink">
+                                    {formatPct(pct)}
+                                    <span className="text-[9px]">%</span>
+                                  </span>
+                                </div>
+
+                                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink/10">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-700"
+                                    style={{
+                                      width: `${pct > 0 ? Math.max(pct, 2) : 0}%`,
+                                      backgroundColor: barColor,
+                                      boxShadow: barGlow,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
+                                {!isClosed && !isPending && (
+                                  <>
                                     <button
-                                      onClick={() => handleVote(option.id, false)}
-                                      disabled={isVoting || isSelected}
-                                      className={`h-9 px-3 text-[9px] font-black uppercase tracking-widest rounded-xl transition-all ${isSelected ? 'bg-heart-purple text-white opacity-50' : 'bg-white/10 text-ink hover:bg-heart-purple hover:text-white active:scale-95'}`}
+                                      type="button"
+                                      onClick={() => handleVote(option, false)}
+                                      disabled={votingKey !== null || isSelected || hasVoted}
+                                      aria-label={`Vote for ${option.label}`}
+                                      title={
+                                        hasVoted && !isSelected
+                                          ? 'Your free vote for today is already used'
+                                          : undefined
+                                      }
+                                      className={`h-8 rounded-lg px-2.5 text-[9px] font-black uppercase tracking-widest transition-all ${
+                                        isSelected
+                                          ? 'bg-heart-purple/20 text-heart-purple'
+                                          : 'bg-heart-purple text-midnight hover:brightness-110 active:scale-95'
+                                      } disabled:opacity-60`}
                                     >
-                                      {isVoting ? '...' : isSelected ? 'VOTED' : 'VOTE'}
+                                      {isVotingFree ? '…' : isSelected ? 'Voted' : 'Vote'}
                                     </button>
 
-                                  <button
-                                    onClick={() => handleVote(option.id, true)}
-                                    disabled={isVoting}
-                                    className="w-9 h-9 bg-amber-400/10 text-amber-400 border border-amber-400/20 rounded-xl hover:bg-amber-400 hover:text-midnight transition-all active:scale-95 flex items-center justify-center shrink-0"
-                                    title="Extra Vote (1 Coin)"
-                                  >
-                                    <span className="text-[10px] font-black">🪙</span>
-                                  </button>
-                                </div>
-                        )}
-                      </div>
-                    )
-                  })}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleVote(option, true)}
+                                      disabled={votingKey !== null}
+                                      aria-label={`Cast an extra vote for ${option.label} for 1 coin`}
+                                      title="Extra vote · 1 coin"
+                                      className="flex h-8 items-center gap-0.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 text-[9px] font-black text-amber-600 transition-all hover:bg-amber-500 hover:text-midnight active:scale-95 disabled:opacity-50"
+                                    >
+                                      {isVotingCoin ? '…' : '🪙1'}
+                                    </button>
+                                  </>
+                                )}
 
-                  {/* Join Contest Button for Type W */}
-                  {poll.type === 'W' && !isClosed && (
-                    <div className="pt-2 px-2">
-                       <button
-                         onClick={() => handleJoinContest(poll.id)}
-                         disabled={joiningContest === poll.id}
-                         className="w-full py-4 border-2 border-dashed border-amber-500/30 rounded-2xl bg-amber-500/5 hover:bg-amber-500/10 transition-all flex flex-col items-center gap-1 group"
-                       >
-                         <span className="text-xl group-hover:scale-110 transition-transform">🏆</span>
-                         <span className="text-xs font-black text-amber-500 uppercase tracking-[0.2em]">Join Weekly Contest</span>
-                         <span className="text-[9px] font-bold text-muted uppercase">Entry Fee: 10 Coins • Winner gets 500 Coins</span>
-                       </button>
-                    </div>
-                  )}
+                                {isAdmin && isPending && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApproveOption(option.id)}
+                                      disabled={busyOptionId === option.id}
+                                      aria-label={`Approve ${option.label}`}
+                                      title="Approve suggestion"
+                                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-[10px] font-black text-emerald-600 transition-colors hover:bg-emerald-500 hover:text-midnight disabled:opacity-50"
+                                    >
+                                      ✓
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRejectOption(option.id)}
+                                      disabled={busyOptionId === option.id}
+                                      aria-label={`Reject ${option.label}`}
+                                      title="Reject suggestion"
+                                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-heart-red/30 bg-heart-red/10 text-[10px] font-black text-heart-red transition-colors hover:bg-heart-red hover:text-white disabled:opacity-50"
+                                    >
+                                      ✕
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
 
-                  {/* Suggest Input for Type B */}
-                  {poll.type === 'B' && !isClosed && (
-                    <div className="bg-white/[0.02] p-4 rounded-2xl border border-white/5 flex gap-2">
-                       <input
-                         type="text"
-                         value={userOptionInput[poll.id] || ''}
-                         onChange={e => setUserOptionInput({...userOptionInput, [poll.id]: e.target.value})}
-                         placeholder="SUGGEST CANDIDATE..."
-                         className="flex-1 bg-transparent border-none text-xs font-black text-ink focus:ring-0 uppercase placeholder:opacity-20"
-                       />
-                       <button onClick={() => handleSubmitUserOption(poll.id)} className="text-[10px] font-black text-heart-purple uppercase tracking-widest hover:underline">Submit</button>
-                    </div>
-                  )}
+                      {/* Weekly contest entry */}
+                      {poll.type === 'W' && !isClosed && (
+                        <div className="mt-1 overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 to-transparent p-3.5">
+                          <div className="flex items-center gap-3">
+                            <span className="text-2xl" aria-hidden="true">
+                              🏆
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-600">
+                                Weekly contest
+                              </p>
+                              <p className="text-[10px] text-muted">
+                                Entry 10 coins · Winner takes 500 coins
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleJoinContest(poll.id)}
+                            disabled={joiningId === poll.id}
+                            className="mt-3 w-full rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-[9px] font-black uppercase tracking-[0.2em] text-amber-600 transition-colors hover:bg-amber-500 hover:text-midnight disabled:opacity-60"
+                          >
+                            {joiningId === poll.id ? 'Joining…' : 'Join the contest'}
+                          </button>
+                        </div>
+                      )}
 
-                  {/* Admin Actions */}
-                  {isAdmin && (
-                    <div className="flex justify-center gap-6 pt-4 border-t border-white/5">
-                      <button onClick={() => handleClose(poll.id)} className="text-[10px] font-black text-amber-400 uppercase tracking-widest">Toggle Close</button>
-                      <button onClick={() => handleDelete(poll.id)} className="text-[10px] font-black text-heart-red uppercase tracking-widest">Delete Poll</button>
+                      {/* Community suggestion */}
+                      {poll.type === 'B' && !isClosed && (
+                        <div className="mt-1 rounded-2xl border border-dashed border-heart-purple/30 bg-heart-purple/[0.04] p-2.5">
+                          <div className="flex items-center gap-2">
+                            <span aria-hidden="true">💡</span>
+                            <input
+                              type="text"
+                              value={optionDrafts[poll.id] || ''}
+                              onChange={(e) =>
+                                setOptionDrafts((prev) => ({ ...prev, [poll.id]: e.target.value }))
+                              }
+                              placeholder="Suggest an option…"
+                              aria-label={`Suggest an option for ${poll.question}`}
+                              className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-ink outline-none placeholder:text-muted/60"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSubmitUserOption(poll.id)}
+                              disabled={
+                                submittingOptionId === poll.id || !(optionDrafts[poll.id] || '').trim()
+                              }
+                              className="rounded-lg bg-heart-purple px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-midnight transition-all hover:brightness-110 disabled:opacity-40"
+                            >
+                              {submittingOptionId === poll.id ? '…' : 'Send'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Admin actions */}
+                      {isAdmin && (
+                        <div className="mt-1 flex items-center justify-between gap-2 border-t border-ink/10 pt-3">
+                          <span className="text-[8px] font-black uppercase tracking-[0.18em] text-muted">
+                            Admin
+                          </span>
+                          <div className="flex gap-2">
+                            {!isClosed && (
+                              <button
+                                type="button"
+                                onClick={() => handleClose(poll)}
+                                className="rounded-lg border border-amber-500/30 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-amber-600 transition-colors hover:bg-amber-500/10"
+                              >
+                                Close poll
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(poll.id)}
+                              className="rounded-lg border border-heart-red/30 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-heart-red transition-colors hover:bg-heart-red/10"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

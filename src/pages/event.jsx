@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import LoadingScreen from '../components/LoadingScreen'
-
 const STORAGE_URL = 'https://ifhtaieggnvoaeuecuxd.supabase.co/storage/v1/object/public/files/Index.html'
 
-export default function Event() {
+export function EventContent() {
   const [loading, setLoading] = useState(true)
   const [htmlContent, setHtmlContent] = useState(null)
 
@@ -28,22 +26,17 @@ export default function Event() {
     fetchHtml()
   }, [])
 
-  if (loading) return <LoadingScreen />
+  if (loading) return <div className="rounded-2xl border border-midnight-border bg-midnight-surface p-8 text-center text-sm text-muted">Loading event…</div>
 
   // If file is found, render it using srcDoc to force HTML parsing and hide scrollbars
   if (htmlContent) {
     return (
-      <div className="fixed inset-0 z-0 bg-midnight overflow-hidden">
-        <style>{`
-          /* Double-check body hide */
-          body { overflow: hidden !important; }
-        `}</style>
+      <div className="overflow-hidden rounded-2xl border border-midnight-border bg-midnight-surface">
         <iframe
           srcDoc={htmlContent}
-          className="w-full h-full border-none overflow-hidden"
+          className="block h-[70vh] min-h-[440px] w-full border-none"
           title="Event Content"
-          scrolling="no"
-          style={{ overflow: 'hidden' }}
+          scrolling="auto"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
         />
       </div>
@@ -53,10 +46,10 @@ export default function Event() {
   // FALLBACK DESIGN: "Page Not Available"
   return (
     <div
-      className="fixed inset-0 flex items-center justify-center p-6 text-center overflow-hidden"
+      className="flex items-center justify-center rounded-2xl border border-heart-purple/20 p-6 text-center"
       style={{ background: 'radial-gradient(circle at top right, #3b0764, #0f172a)', fontFamily: 'sans-serif' }}
     >
-      <main
+      <div
         className="w-full max-w-[520px] p-10 rounded-[24px] border border-purple-400/20 shadow-2xl backdrop-blur-xl animate-in zoom-in-95 duration-500"
         style={{ background: 'rgba(147, 51, 234, 0.08)' }}
       >
@@ -70,7 +63,11 @@ export default function Event() {
           We will update soon
         </p>
         <div className="w-11 h-11 mx-auto border-4 border-purple-400/15 border-t-purple-500 rounded-full animate-spin" />
-      </main>
+      </div>
     </div>
   )
+}
+
+export default function Event() {
+  return <div className="mx-auto max-w-5xl px-4 py-8 pb-32 sm:px-6"><EventContent /></div>
 }

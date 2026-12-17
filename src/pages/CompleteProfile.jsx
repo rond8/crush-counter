@@ -1,18 +1,36 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
 import { calculateAge } from '../lib/age'
+import { importProviderAvatar } from '../lib/profile'
 
 export default function CompleteProfile() {
   const { user, profile, refreshProfile } = useAuth()
   const navigate = useNavigate()
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(user?.user_metadata?.username || '')
   const [displayName, setDisplayName] = useState(user?.user_metadata?.full_name || '')
   const [birthday, setBirthday] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [skipping, setSkipping] = useState(false)
+
+  const saveProfileAvatar = async () => {
+    const existingAvatar = profile?.avatar_url
+    if (existingAvatar?.includes('/storage/v1/object/public/avatars/')) return existingAvatar
+
+    const sourceUrl = existingAvatar || user?.user_metadata?.avatar_url || user?.user_metadata?.picture
+    if (!sourceUrl) return null
+
+    // Provider URLs can be temporary. If their host blocks browser downloads,
+    // let profile setup continue and leave the avatar empty for now.
+    try {
+      return await importProviderAvatar(user.id, sourceUrl)
+    } catch (avatarError) {
+      console.warn('Could not copy sign-in avatar into profile storage:', avatarError)
+      return null
+    }
+  }
 
   // If the user already has a profile loaded (e.g. from a partial success),
   // pre-fill the fields so they aren't stuck.
@@ -52,6 +70,8 @@ export default function CompleteProfile() {
         throw new Error('That username is already taken. Please try another one.')
       }
 
+      const avatarUrl = await saveProfileAvatar()
+
       const { error: upsertError } = await supabase.from('profiles').upsert(
         {
           id: user.id,
@@ -59,7 +79,7 @@ export default function CompleteProfile() {
           display_name: displayName.trim() || cleanUsername,
           age: computedAge,
           birthday: birthday,
-          avatar_url: user?.user_metadata?.avatar_url || profile?.avatar_url || null
+          avatar_url: avatarUrl
         },
         { onConflict: 'id' }
       )
@@ -67,6 +87,19 @@ export default function CompleteProfile() {
       if (upsertError) {
         if (upsertError.code === '23505') throw new Error('Username is already in use.')
         throw upsertError
+      }
+
+      // Make sure the row really landed. Without this check a silently blocked
+      // write would send the user back to this form on every login.
+      const { data: saved, error: savedError } = await supabase
+        .from('profiles')
+        .select('id, username')
+        .eq('id', user.id)
+        .maybeSingle()
+
+      if (savedError) throw savedError
+      if (!saved?.username) {
+        throw new Error('Your profile could not be saved. Check your connection and try again.')
       }
 
       await refreshProfile()
@@ -83,12 +116,19 @@ export default function CompleteProfile() {
    * and finish their details later.
    */
   const handleDoLater = async () => {
+    // Never overwrite a real username with a generated one.
+    if (profile?.username) {
+      navigate('/dashboard', { replace: true })
+      return
+    }
+
     setSkipping(true)
     setError('')
     try {
       // Generate a random temp username
       const tempId = Math.random().toString(36).substring(2, 7)
       const tempUsername = `user_${tempId}`
+      const avatarUrl = await saveProfileAvatar()
 
       const { error: upsertError } = await supabase.from('profiles').upsert(
         {
@@ -96,7 +136,7 @@ export default function CompleteProfile() {
           username: tempUsername,
           display_name: user?.user_metadata?.full_name || tempUsername,
           age: 18, // Default minimum age
-          avatar_url: user?.user_metadata?.avatar_url || null
+          avatar_url: avatarUrl
         },
         { onConflict: 'id' }
       )
@@ -110,6 +150,12 @@ export default function CompleteProfile() {
     } finally {
       setSkipping(false)
     }
+  }
+
+  // A complete profile has no business on this screen (covers a stale
+  // redirect or a session restored mid-flow).
+  if (profile?.username && profile?.birthday) {
+    return <Navigate to="/dashboard" replace />
   }
 
   return (

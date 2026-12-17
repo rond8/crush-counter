@@ -1,0 +1,179 @@
+.games-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2rem;
+  border: 1px solid color-mix(in srgb, var(--color-heart-purple) 22%, transparent);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--color-heart-purple) 18%, transparent), transparent 58%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in srgb, var(--color-heart-red) 11%, transparent), transparent 55%),
+    var(--color-midnight-surface);
+  box-shadow: 0 30px 80px -48px color-mix(in srgb, var(--color-heart-purple) 55%, transparent);
+}
+
+.games-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-ink) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-ink) 5%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(circle at 72% 28%, black, transparent 68%);
+  mask-image: radial-gradient(circle at 72% 28%, black, transparent 68%);
+  opacity: 0.55;
+}
+
+.games-hero-content {
+  position: relative;
+  z-index: 1;
+}
+
+.games-hero-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-midnight-border);
+  background: color-mix(in srgb, var(--color-midnight) 55%, transparent);
+  padding: 0.35rem 0.6rem;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.games-hero-stat strong {
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+
+.games-featured-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 24%, var(--color-midnight-border));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 10%, transparent), transparent 72%),
+    color-mix(in srgb, var(--color-midnight) 58%, transparent);
+  padding: 0.65rem 0.75rem;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.games-featured-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 48%, var(--color-midnight-border));
+}
+
+.games-featured-icon {
+  display: flex;
+  height: 2.35rem;
+  width: 2.35rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 26%, transparent);
+  background: color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 13%, var(--color-midnight));
+  font-size: 1.15rem;
+}
+
+.games-featured-label {
+  margin-bottom: 0.1rem;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--game-accent, var(--color-heart-purple));
+}
+
+.games-hub-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-radius: 1rem;
+  border: 1px solid var(--color-midnight-border);
+  background: var(--color-midnight-surface);
+  padding: 0.8rem;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.games-hub-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    120% 100% at 0% 0%,
+    color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 12%, transparent),
+    transparent 62%
+  );
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.games-hub-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 42%, var(--color-midnight-border));
+  box-shadow: 0 18px 34px -28px color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 65%, transparent);
+}
+
+.games-hub-card:hover::before {
+  opacity: 1;
+}
+
+.games-hub-card.is-featured {
+  border-color: color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 34%, var(--color-midnight-border));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 10%, transparent);
+}
+
+.games-hub-icon {
+  display: flex;
+  height: 2.2rem;
+  width: 2.2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 24%, transparent);
+  background: color-mix(in srgb, var(--game-accent, var(--color-heart-purple)) 13%, var(--color-midnight));
+  font-size: 1.1rem;
+}
+
+.games-details-chevron {
+  transition: transform 0.2s ease;
+}
+
+.games-leaderboard-panel[open] .games-details-chevron {
+  transform: rotate(180deg);
+}
+
+.games-card-play {
+  color: var(--game-accent, var(--color-heart-purple));
+}
+
+.games-board-accent {
+  background: var(--game-accent, var(--color-heart-purple));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .games-featured-card,
+  .games-hub-card,
+  .games-hub-card::before,
+  .games-details-chevron {
+    transition: none;
+  }
+}

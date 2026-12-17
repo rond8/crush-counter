@@ -1,15 +1,103 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useParams } from 'react-router-dom'
 import { isMutualMatch, sendDirectMessage, getConversation } from '../lib/directMessages'
 import { getRelationshipStatus, getFriendLevel } from '../lib/friends'
-import { timeAgo } from '../lib/time'
-import ImageModal from '../components/ImageModal'
+import { supabase } from '../supabaseClient'
+import './Chat.css'
 
 const BODY_MAX = 1000
+const CHAT_POLL_MS = 3000
+
+const OPENERS = [
+  'Hey! Your profile made me smile 😊',
+  'Okay, important question: coffee or tea?',
+  "What's been the best part of your week?",
+]
+
+const EMOJIS = ['❤️', '😊', '😍', '😂', '🔥', '🥺', '✨', '👀', '🌙', '🍀']
+
+function startOfDay(value) {
+  const date = new Date(value)
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+}
+
+function formatStamp(value) {
+  const date = new Date(value)
+  const diff = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86400000)
+  const day = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return { day, time }
+}
+
+function useMediaQuery(query) {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(query).matches
+      : true,
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
+    const mql = window.matchMedia(query)
+    const onChange = () => setMatches(mql.matches)
+    onChange()
+    mql.addEventListener('change', onChange)
+    return () => mql.removeEventListener('change', onChange)
+  }, [query])
+
+  return matches
+}
+
+function ChevronLeft() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  )
+}
+
+function UserIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+    </svg>
+  )
+}
+
+function SmileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 14.5s1.2 2 3.5 2 3.5-2 3.5-2" />
+      <path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" />
+    </svg>
+  )
+}
+
+function SendIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" />
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m5 13 4 4L19 7" />
+    </svg>
+  )
+}
 
 export default function Chat() {
   const { username } = useParams()
+  const isDesktop = useMediaQuery('(min-width: 1024px)')
+
   const [allowed, setAllowed] = useState(null)
+  const [peer, setPeer] = useState(null)
   const [messages, setMessages] = useState([])
   const [loading, setLoading] = useState(true)
   const [relationship, setRelationship] = useState({ status: 'none', points: 0 })
@@ -17,17 +105,34 @@ export default function Chat() {
   const [body, setBody] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [avatarBroken, setAvatarBroken] = useState(false)
 
-  const [viewingImage, setViewImage] = useState(null)
-
-  const scrollContainerRef = useRef(null)
   const bottomRef = useRef(null)
+  const textareaRef = useRef(null)
+  const conversationRequestRef = useRef(0)
+
+  const refreshConversation = useCallback(async () => {
+    const requestId = ++conversationRequestRef.current
+    const convo = await getConversation(username)
+    if (requestId !== conversationRequestRef.current) return
+    setMessages((current) => {
+      if (current.length === convo.length && current.every((item, index) => item.id === convo[index]?.id)) return current
+      return convo
+    })
+  }, [username])
 
   const refresh = useCallback(async () => {
     try {
-      const { data: targetProfile } = await supabase.from('profiles').select('id').eq('username', username.toLowerCase()).maybeSingle()
-      let currentRelStatus = 'none'
+      const { data: targetProfile } = await supabase
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .eq('username', username.toLowerCase())
+        .maybeSingle()
 
+      setPeer(targetProfile ?? null)
+
+      let currentRelStatus = 'none'
       if (targetProfile) {
         const rel = await getRelationshipStatus(targetProfile.id)
         setRelationship(rel)
@@ -35,17 +140,16 @@ export default function Chat() {
       }
 
       const mutual = await isMutualMatch(username)
-      const canChat = mutual || (currentRelStatus === 'friends')
+      const canChat = mutual || currentRelStatus === 'friends'
       setAllowed(canChat)
 
-      if (canChat) {
-        const convo = await getConversation(username)
-        setMessages(convo || [])
-      }
+      if (canChat) await refreshConversation()
     } catch (err) {
       console.error('Refresh error:', err)
+      setError(err.message || 'Could not load this conversation.')
+      setAllowed(false)
     }
-  }, [username])
+  }, [refreshConversation, username])
 
   useEffect(() => {
     setLoading(true)
@@ -53,19 +157,44 @@ export default function Chat() {
   }, [refresh])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (!allowed) return undefined
+    const poll = () => refreshConversation().catch(() => {})
+    const timer = window.setInterval(poll, CHAT_POLL_MS)
+    return () => {
+      window.clearInterval(timer)
+      conversationRequestRef.current += 1
+    }
+  }, [allowed, refreshConversation])
+
+  useEffect(() => {
+    setAvatarBroken(false)
+    setBody('')
+    setError('')
+    setEmojiOpen(false)
+  }, [username])
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages])
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    if (body) el.style.height = `${Math.min(el.scrollHeight, 132)}px`
+  }, [body])
 
   const handleSend = async (e) => {
     e.preventDefault()
     setError('')
-    if (!body.trim()) return
+    if (!body.trim() || sending) return
 
     setSending(true)
     try {
       await sendDirectMessage(username, body)
       setBody('')
-      await refresh()
+      setEmojiOpen(false)
+      await refreshConversation()
     } catch (err) {
       setError(err.message || 'Could not send that message.')
     } finally {
@@ -73,182 +202,213 @@ export default function Chat() {
     }
   }
 
+  const insertEmoji = (emoji) => {
+    setBody((prev) => (prev + emoji).slice(0, BODY_MAX))
+    setEmojiOpen(false)
+    textareaRef.current?.focus()
+  }
+
+  const applyOpener = (text) => {
+    setBody(text)
+    textareaRef.current?.focus()
+  }
+
+  const friend = relationship.status === 'friends' ? getFriendLevel(relationship.points) : null
+  const displayName = peer?.display_name?.trim() || username
+  const initials = (displayName || username).slice(0, 2).toUpperCase()
+  const lastMineIndex = messages.reduce((last, message, index) => (message.is_mine ? index : last), -1)
+
   if (loading) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-10 space-y-4">
-        <div className="w-10 h-10 border-4 border-heart-purple/20 border-t-heart-purple rounded-full animate-spin" />
-        <p className="text-muted text-xs font-medium tracking-wide">Securing connection...</p>
+      <div className="chat-loading">
+        <span className="chat-loading-orb" aria-hidden="true">♥</span>
+        <p>Opening your conversation…</p>
       </div>
     )
   }
 
   if (!allowed) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6">
-        <div className="max-w-xs w-full text-center space-y-6">
-          <div className="w-20 h-20 bg-heart-purple/10 rounded-full flex items-center justify-center mx-auto text-3xl">🔒</div>
-          <div className="space-y-2">
-            <h2 className="text-2xl font-display font-bold">Encrypted Chat</h2>
-            <p className="text-sm text-muted">You can only chat with mutual matches. Keep exploring to find yours!</p>
-          </div>
-          <Link to="/dashboard" className="btn-primary w-full">Back to Dashboard</Link>
+      <div className="chat-gate">
+        <div className="chat-gate-card">
+          <span className="chat-gate-art" aria-hidden="true">🔒</span>
+          <p className="chat-gate-kicker">Private by design</p>
+          <h1>Chats need a mutual match</h1>
+          <p>
+            This conversation is reserved for mutual matches and friends. Send a heart or a friend
+            request to @{username} to unlock it.
+          </p>
+          <Link to="/dashboard" className="chat-gate-primary">Back to dashboard</Link>
+          <Link to={`/u/${username}`} className="chat-gate-secondary">View @{username}'s profile</Link>
         </div>
       </div>
     )
   }
 
-  return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-midnight lg:static lg:h-[calc(100vh-2rem)]">
-      {/* Messenger Header */}
-      <header className="shrink-0 z-20 bg-midnight-surface/80 backdrop-blur-xl border-b border-midnight-border px-4 py-3 flex items-center justify-between safe-area-top">
-        <div className="flex items-center gap-3">
-          <Link to="/messages" className="p-2 -ml-2 text-muted hover:text-ink transition-colors">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" /></svg>
-          </Link>
-          <Link to={`/u/${username}`} className="flex items-center gap-3 group">
-            <div className="relative">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-heart-purple to-heart-red flex items-center justify-center text-white font-bold text-sm shadow-lg ring-2 ring-midnight">
-                {username.slice(0, 2).toUpperCase()}
-              </div>
-              <div className="absolute -bottom-1 -right-1">
-                {relationship.status === 'friends' && (
-                  <div
-                    className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-black text-white shadow-lg border-2 border-midnight"
-                    style={{ backgroundColor: getFriendLevel(relationship.points).color }}
-                    title={`${getFriendLevel(relationship.points).label} (Lv.${getFriendLevel(relationship.points).lv})`}
-                  >
-                    {getFriendLevel(relationship.points).lv}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div>
-              <h1 className="text-sm font-bold text-ink group-hover:text-heart-purple transition-colors leading-none flex items-center gap-1.5">
-                @{username}
-                {relationship.status === 'friends' && (
-                  <span className="text-[8px] bg-white/10 px-1.5 py-0.5 rounded-full text-muted uppercase tracking-tighter group-hover:text-heart-purple transition-colors">
-                    {getFriendLevel(relationship.points).label}
-                  </span>
-                )}
-              </h1>
-              <p className="text-[10px] text-muted mt-1 font-medium flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-heart-purple animate-pulse" />
-                Active now
-              </p>
-            </div>
-          </Link>
-        </div>
-        <div className="flex items-center gap-1">
-          <button className="p-2 text-muted hover:text-heart-purple transition-colors">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
-          </button>
-          <button className="p-2 text-muted hover:text-heart-purple transition-colors">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" /></svg>
-          </button>
-        </div>
+  const shell = (
+    <div className={`chat-shell ${isDesktop ? 'is-docked' : 'is-fullscreen'}`}>
+      <header className="chat-header">
+        <Link to="/messages" className="chat-icon-btn" aria-label="Back to messages">
+          <ChevronLeft />
+        </Link>
+
+        <Link to={`/u/${username}`} className="chat-person">
+          <span className="chat-avatar">
+            {peer?.avatar_url && !avatarBroken ? (
+              <img src={peer.avatar_url} alt="" onError={() => setAvatarBroken(true)} />
+            ) : (
+              <span className="chat-avatar-initials">{initials}</span>
+            )}
+            <span
+              className={`chat-avatar-badge${friend ? '' : ' is-match'}`}
+              style={friend ? { backgroundColor: friend.color } : undefined}
+              title={friend ? `${friend.label} · Level ${friend.lv}` : 'Mutual match'}
+              aria-hidden="true"
+            >
+              ♥
+            </span>
+          </span>
+
+          <span className="chat-person-copy">
+            <span className="chat-person-name">
+              <span className="chat-person-display">{displayName}</span>
+              <span className="chat-person-handle">@{username}</span>
+            </span>
+            <span className="chat-person-meta">
+              <span className="chat-meta-dot" style={friend ? { backgroundColor: friend.color } : undefined} />
+              {friend ? `${friend.label} · Level ${friend.lv}` : 'Mutual match · Chat unlocked'}
+            </span>
+          </span>
+        </Link>
+
+        <Link to={`/u/${username}`} className="chat-profile-link">
+          <UserIcon />
+          <span>Profile</span>
+        </Link>
       </header>
 
-      {/* Chat Canvas */}
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto px-4 py-6 space-y-4 scroll-smooth bg-[url('/images/chat-bg.png')] bg-repeat bg-fixed opacity-95"
-      >
+      <div className="chat-canvas">
         {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center min-h-full text-center space-y-4 py-10">
-            <div className="w-20 h-20 rounded-full bg-heart-purple/5 flex items-center justify-center text-4xl">👋</div>
-            <div className="space-y-1">
-              <p className="text-ink font-bold">Say hi to @{username}!</p>
-              <p className="text-[11px] text-muted max-w-[200px] mx-auto">You matched! Start the conversation to get to know each other better.</p>
+          <div className="chat-empty">
+            <span className="chat-empty-art" aria-hidden="true">♥</span>
+            <h2>Say hi to {displayName}</h2>
+            <p>You matched — one small message is all it takes to start something.</p>
+            <div className="chat-openers">
+              {OPENERS.map((opener) => (
+                <button key={opener} type="button" className="chat-opener" onClick={() => applyOpener(opener)}>
+                  {opener}
+                </button>
+              ))}
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-1.5">
-            {messages.map((m, idx) => {
-              const isMine = m.is_mine;
-              const prevMsg = messages[idx - 1];
-              const showTime = !prevMsg || (new Date(m.created_at) - new Date(prevMsg.created_at) > 300000);
+          <div className="chat-thread">
+            {messages.map((message, index) => {
+              const prev = messages[index - 1]
+              const next = messages[index + 1]
+              const time = new Date(message.created_at).getTime()
+              const prevTime = prev ? new Date(prev.created_at).getTime() : 0
+              const dayChanged = !prev || startOfDay(message.created_at) !== startOfDay(prev.created_at)
+              const showStamp = dayChanged || time - prevTime > 5 * 60 * 1000
+              const bottomGap = !next || new Date(next.created_at).getTime() - time > 5 * 60 * 1000
+              const isTail = !next || next.is_mine !== message.is_mine || bottomGap
+              const startsGroup = showStamp || (prev && prev.is_mine !== message.is_mine)
+              const stamp = showStamp ? formatStamp(message.created_at) : null
 
               return (
-                <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                  {showTime && (
-                    <span className="w-full text-center text-[10px] text-muted/60 my-4 font-bold tracking-widest uppercase">
-                      {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                <div
+                  key={message.id}
+                  className={`chat-row${message.is_mine ? ' is-mine' : ''}${startsGroup ? ' starts-group' : ''}`}
+                >
+                  {stamp && (
+                    <span className="chat-stamp">
+                      {stamp.day}
+                      <b>{stamp.time}</b>
                     </span>
                   )}
 
-                  <div className={`group relative max-w-[85%] sm:max-w-[75%] px-4 py-2.5 shadow-sm transition-all duration-200
-                    ${isMine
-                      ? 'bg-heart-purple text-white rounded-2xl rounded-tr-none'
-                      : 'bg-midnight-surface text-ink rounded-2xl rounded-tl-none border border-midnight-border'
-                    }`}
+                  <div
+                    className={`chat-bubble ${message.is_mine ? 'is-mine' : 'is-theirs'}${isTail ? ' is-tail' : ''}`}
                   >
-                    <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{m.body}</p>
-
-                    {/* Tiny Status indicator for my messages */}
-                    {isMine && idx === messages.length - 1 && (
-                      <span className="absolute -bottom-4 right-0 text-[9px] text-heart-purple font-bold">Sent</span>
-                    )}
+                    <p>{message.body}</p>
                   </div>
+
+                  {message.is_mine && index === lastMineIndex && (
+                    <span className="chat-sent">
+                      Sent
+                      <CheckIcon />
+                    </span>
+                  )}
                 </div>
-              );
+              )
             })}
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      {/* Messenger Input Bar */}
-      <div
-        className="shrink-0 p-4 bg-midnight-surface/90 backdrop-blur-xl border-t border-midnight-border safe-area-bottom pb-banner"
-        style={{ paddingBottom: 'calc(var(--safe-area-inset-bottom, 0px) + var(--banner-height, 0px) + 1rem)' }}
-      >
-        <form onSubmit={handleSend} className="flex items-end gap-2 max-w-4xl mx-auto">
-          <button type="button" className="p-2.5 text-heart-purple hover:bg-heart-purple/10 rounded-full transition-colors shrink-0">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          </button>
+      <div className="chat-composer-wrap">
+        <form className="chat-composer" onSubmit={handleSend}>
+          {emojiOpen && (
+            <div className="chat-emoji-tray" role="group" aria-label="Quick emoji">
+              {EMOJIS.map((emoji) => (
+                <button key={emoji} type="button" onClick={() => insertEmoji(emoji)} aria-label={`Add ${emoji}`}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="flex-1 bg-midnight border border-midnight-border rounded-3xl px-4 py-1.5 focus-within:ring-2 ring-heart-purple/20 transition-all flex items-end">
+          <div className="chat-input-row">
+            <button
+              type="button"
+              className={`chat-emoji-btn${emojiOpen ? ' is-active' : ''}`}
+              onClick={() => setEmojiOpen((open) => !open)}
+              aria-label="Add an emoji"
+              aria-expanded={emojiOpen}
+            >
+              <SmileIcon />
+            </button>
+
             <textarea
+              ref={textareaRef}
               rows={1}
               maxLength={BODY_MAX}
-              placeholder="Aa"
-              className="flex-1 bg-transparent text-ink text-sm py-2 focus:outline-none resize-none max-h-32"
               value={body}
-              onChange={(e) => {
-                setBody(e.target.value);
-                e.target.style.height = 'auto';
-                e.target.style.height = e.target.scrollHeight + 'px';
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend(e);
+              onChange={(event) => setBody(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  handleSend(event)
                 }
               }}
+              placeholder={`Message @${username}…`}
+              aria-label={`Message @${username}`}
+              className="chat-input"
             />
-            <button type="button" className="p-2 text-heart-purple hover:text-heart-red transition-colors shrink-0">
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clipRule="evenodd" /></svg>
+
+            <button
+              type="submit"
+              className="chat-send"
+              disabled={sending || !body.trim()}
+              aria-label={sending ? 'Sending message' : 'Send message'}
+            >
+              <SendIcon />
             </button>
           </div>
 
-          <button
-            type="submit"
-            disabled={sending || !body.trim()}
-            className={`w-12 h-12 rounded-full transition-all shrink-0 shadow-lg flex items-center justify-center
-              ${body.trim()
-                ? 'bg-heart-purple text-white hover:scale-105 active:scale-95'
-                : 'bg-midnight-border text-muted opacity-50'
-              }`}
-          >
-            <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20" style={{ transform: 'rotate(90deg) translateY(1px)' }}><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
-          </button>
+          <div className="chat-composer-foot">
+            <span className="chat-hint">Enter to send · Shift + Enter for a new line</span>
+            <span className={`chat-count${body.length > BODY_MAX * 0.9 ? ' is-near' : ''}`}>
+              {body.length > 0 ? `${body.length} / ${BODY_MAX}` : ''}
+            </span>
+          </div>
         </form>
-        {error && <p className="text-[10px] text-heart-red text-center mt-2 font-bold">{error}</p>}
-      </div>
 
-      {viewingImage && (
-        <ImageModal src={viewingImage} onClose={() => setViewImage(null)} />
-      )}
+        {error && <p className="chat-error" role="alert">{error}</p>}
+      </div>
     </div>
   )
+
+  return isDesktop ? shell : createPortal(shell, document.body)
 }

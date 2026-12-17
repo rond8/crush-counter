@@ -1,0 +1,12 @@
+# Supabase CLI configuration for Reward Diamonds.
+# The AdMob SSV callback is a server-to-server request from Google and cannot
+# carry a Supabase JWT, so JWT verification is disabled for that function only.
+# request-payout keeps the default JWT verification.
+
+project_id = "crush-counter"
+
+[functions.verify-admob-reward]
+verify_jwt = false
+
+[functions.request-payout]
+verify_jwt = true

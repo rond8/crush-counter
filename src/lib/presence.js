@@ -17,6 +17,16 @@ export async function touchLastSeen(userId) {
 }
 
 /**
+ * Log one app open (launch) row on the server. Called once per app
+ * launch from AuthContext; the raw log is never readable by clients,
+ * only aggregate counts through the stats RPC.
+ */
+export async function recordAppOpen() {
+  const { error } = await supabase.rpc('record_app_open')
+  if (error && !/record_app_open/i.test(error.message || '')) throw error
+}
+
+/**
  * Whether a last_seen timestamp counts as "online now".
  */
 export function isOnline(lastSeen) {

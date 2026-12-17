@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Until It's Purple — square thumbnail</title>
+<link rel="stylesheet" href="theme.css" />
+<style>
+  .stage { width: 1080px; height: 1080px; }
+
+  .top {
+    position: absolute;
+    top: 48px;
+    left: 64px;
+    right: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .top .left { display: flex; align-items: center; gap: 12px; }
+  .top .left .eyebrow { font-size: 15px; letter-spacing: 0.28em; }
+  .top .right {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    color: #cdb9e8;
+    text-transform: uppercase;
+    border: 1px solid rgba(181,123,255,.42);
+    border-radius: 999px;
+    padding: 8px 14px 7px;
+    background: rgba(18,8,33,.7);
+  }
+
+  .title {
+    position: absolute;
+    top: 104px;
+    left: 0;
+    right: 0;
+    text-align: center;
+  }
+  .title .until { font-size: 57px; letter-spacing: 0.26em; }
+  .title .purple-word { font-size: 158px; margin-top: 12px; }
+
+  .tagline {
+    position: absolute;
+    top: 326px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 22px;
+    color: #c3aede;
+  }
+
+  .art-wrap {
+    position: absolute;
+    top: 336px;
+    left: 0;
+    width: 1080px;
+    height: 596px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 94%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 94%, transparent 100%);
+  }
+  .art {
+    position: absolute;
+    top: -95px;
+    left: -270px;
+    width: 1620px;
+    height: auto;
+  }
+
+  .footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 34px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: #a58bc4;
+  }
+  .footer span { color: var(--purple); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="halftone"></div>
+
+  <div class="art-wrap">
+    <img class="art" src="art.svg" width="1080" height="1050" alt="" />
+  </div>
+
+  <div class="top">
+    <div class="left">
+      <span class="dot"></span>
+      <span class="eyebrow">A Crush Counter Story</span>
+    </div>
+    <div class="right">Coming Soon</div>
+  </div>
+
+  <h1 class="title">
+    <span class="until">Until <em>it's</em></span>
+    <span class="purple-word">PURPLE</span>
+  </h1>
+
+  <p class="tagline">Some hearts take longer to turn.</p>
+
+  <div class="vignette"></div>
+  <div class="grain"></div>
+
+  <div class="footer">Episode 01 &nbsp;&middot;&nbsp; <span>Coming Soon</span></div>
+</div>
+</body>
+</html>

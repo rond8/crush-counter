@@ -1,0 +1,91 @@
+/* =========================================================
+   Companion sprites
+   Built-in art is a three-frame flipbook: one square cell per
+   frame laid out horizontally in a strip. Custom uploaded art
+   fades in over the flipbook once it decodes.
+   ========================================================= */
+
+.pet-sprite-wrap {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1;
+  line-height: 0;
+}
+
+.pet-flip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-size: 300% 100%;
+  background-position: 0% 0%;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+/* Three cells, 0% / 50% / 100% of the strip. steps(3, jump-none)
+   gives exactly three evenly spaced poses with no easing. */
+.pet-flip--idle {
+  animation: petFlipCycle 1.35s steps(3, jump-none) infinite;
+}
+
+.pet-flip--idle.is-happy {
+  animation-duration: 0.95s;
+}
+
+.pet-flip--idle.is-low {
+  animation-duration: 2.1s;
+}
+
+.pet-flip--sick {
+  animation: petFlipCycle 2.2s steps(3, jump-none) infinite;
+}
+
+/* At rest keeps the middle (lying) pose, so the loop cannot look
+   like the pet is waking up again. */
+.pet-flip--dead {
+  background-position: 50% 0%;
+  filter: saturate(0.75) brightness(0.96);
+}
+
+/* Uploaded artwork sits over the flipbook. */
+.pet-sprite__custom {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.pet-sprite__custom.is-ready {
+  opacity: 1;
+}
+
+@keyframes petFlipCycle {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 0%;
+  }
+}
+
+/* ------------------------ reduced motion -------------------------- */
+
+html.reduce-motion .pet-flip,
+html.reduce-motion .pet-sprite__custom {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-flip,
+  .pet-sprite__custom {
+    animation: none !important;
+  }
+}

@@ -3,25 +3,27 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getFameTier } from '../lib/fame'
 import { handleImageError } from '../lib/utils'
+import { useTranslation } from '../lib/useTranslation'
 import VerifiedBadge from './VerifiedBadge'
 
 const NAV_SECTIONS = [
   {
-    title: 'Explore',
+    titleKey: 'nav.explore',
     links: [
       {
-        to: '/dashboard',
-        label: 'Home',
+        to: '/more',
+        labelKey: 'nav.more',
         authOnly: true,
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
           </svg>
         ),
       },
       {
         to: '/announcements',
-        label: 'Announcements',
+        labelKey: 'nav.announcements',
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
@@ -29,17 +31,8 @@ const NAV_SECTIONS = [
         ),
       },
       {
-        to: '/event',
-        label: 'Event',
-        icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-        ),
-      },
-      {
         to: '/featured',
-        label: 'Leaderboard',
+        labelKey: 'nav.leaderboard',
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
@@ -49,11 +42,11 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    title: 'Community',
+    titleKey: 'nav.community',
     links: [
       {
         to: '/thoughts',
-        label: 'Thoughts',
+        labelKey: 'nav.thoughts',
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
@@ -62,7 +55,7 @@ const NAV_SECTIONS = [
       },
       {
         to: '/polls',
-        label: 'Polls',
+        labelKey: 'nav.polls',
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -71,7 +64,7 @@ const NAV_SECTIONS = [
       },
       {
         to: '/art-corner',
-        label: 'Art Corner',
+        labelKey: 'nav.artCorner',
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
@@ -79,62 +72,48 @@ const NAV_SECTIONS = [
         ),
       },
       {
-        to: '/whispers',
-        label: 'Whisper Wall',
+        to: '/businesses',
+        labelKey: 'nav.businesses',
         icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14" />
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9M3 10l2-6h14l2 6" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 10a3 3 0 0 0 5 2 3 3 0 0 0 4 0 3 3 0 0 0 4 0 3 3 0 0 0 5-2M9 20v-5h6v5" />
           </svg>
         ),
       },
     ],
   },
   {
-    title: 'Play',
+    titleKey: 'nav.play',
     links: [
       {
-        to: '/games',
-        label: 'Games',
+        to: '/pet',
+        labelKey: 'nav.pet',
         authOnly: true,
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 9h12M8 6v6m8-6v6M5 18h14a2 2 0 002-2v-4a5 5 0 00-5-5H8a5 5 0 00-5 5v4a2 2 0 002 2zm1-4h.01M18 14h.01" />
+            <ellipse cx="7" cy="8.5" rx="1.8" ry="2.4" />
+            <ellipse cx="12" cy="6.5" rx="1.8" ry="2.6" />
+            <ellipse cx="17" cy="8.5" rx="1.8" ry="2.4" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.2c-2.5 0-4.8 1.8-4.8 4.1 0 1.6 1.2 2.5 2.7 2.5 1 0 1.5-.4 2.1-.4s1.1.4 2.1.4c1.5 0 2.7-.9 2.7-2.5 0-2.3-2.3-4.1-4.8-4.1Z" />
           </svg>
         ),
       },
+
       {
-        to: '/teammates',
-        label: 'Find Teammates',
+        to: '/rewards',
+        labelKey: 'nav.rewards',
         authOnly: true,
         icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2m6-9a4 4 0 100-8 4 4 0 000 8zm8-1a3 3 0 100-6m4 13v-2a4 4 0 00-3-3.87" />
-          </svg>
-        ),
-      },
-      {
-        to: '/spin',
-        label: 'Spin',
-        authOnly: true,
-        icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-        ),
-      },
-      {
-        to: '/inventory',
-        label: 'Inventory',
-        authOnly: true,
-        icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6.2 3.5h11.6L22 9l-10 11.5L2 9l4.2-5.5Z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M2.4 9h19.2M8.2 3.8 12 20.2 15.8 3.8M6.2 3.6 9 9m8.8-5.4L15 9" />
           </svg>
         ),
       },
       {
         to: '/shop',
-        label: 'Shop',
+        labelKey: 'nav.shop',
         authOnly: true,
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -143,8 +122,18 @@ const NAV_SECTIONS = [
         ),
       },
       {
+        to: '/wishlist',
+        labelKey: 'nav.wishlist',
+        authOnly: true,
+        icon: (
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" />
+          </svg>
+        ),
+      },
+      {
         to: '/missions',
-        label: 'Missions',
+        labelKey: 'nav.missions',
         authOnly: true,
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -155,47 +144,11 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    title: 'Social',
+    titleKey: 'nav.social',
     links: [
       {
-        to: '/random-chat',
-        label: 'Random Chat',
-        authOnly: true,
-        icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="3" />
-            <circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" />
-            <circle cx="15.5" cy="8.5" r="1.25" fill="currentColor" />
-            <circle cx="12" cy="12" r="1.25" fill="currentColor" />
-            <circle cx="8.5" cy="15.5" r="1.25" fill="currentColor" />
-            <circle cx="15.5" cy="15.5" r="1.25" fill="currentColor" />
-          </svg>
-        ),
-      },
-      {
-        to: '/messages',
-        label: 'Messages',
-        authOnly: true,
-        icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-          </svg>
-        ),
-      },
-      {
-        to: '/notifications',
-        label: 'Notifications',
-        badge: true,
-        authOnly: true,
-        icon: (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-          </svg>
-        ),
-      },
-      {
         to: '/friends',
-        label: 'Friends',
+        labelKey: 'nav.friends',
         authOnly: true,
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -206,11 +159,11 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    title: 'Account',
+    titleKey: 'nav.account',
     links: [
       {
         to: '/profile',
-        label: 'Profile',
+        labelKey: 'nav.profile',
         authOnly: true,
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -220,7 +173,7 @@ const NAV_SECTIONS = [
       },
       {
         to: '/settings',
-        label: 'Settings',
+        labelKey: 'nav.settings',
         authOnly: true,
         icon: (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -235,6 +188,7 @@ const NAV_SECTIONS = [
 
 export default function Sidebar({ open, onClose }) {
   const { session, profile, signOut, unreadCount } = useAuth()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -256,7 +210,7 @@ export default function Sidebar({ open, onClose }) {
     if (activeSection) {
       setCollapsedSections(prev => ({
         ...prev,
-        [activeSection.title]: false
+        [activeSection.titleKey]: false
       }))
     }
   }, [location.pathname])
@@ -295,7 +249,7 @@ export default function Sidebar({ open, onClose }) {
       {/* Mobile Backdrop */}
       {open && (
         <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden transition-opacity"
+          className="modal-backdrop fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden transition-opacity"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -334,18 +288,19 @@ export default function Sidebar({ open, onClose }) {
             const visibleLinks = section.links.filter((link) => !link.authOnly || session)
             if (visibleLinks.length === 0) return null
 
-            const isCollapsed = collapsedSections[section.title] ?? false
+            const sectionTitle = t(section.titleKey)
+            const isCollapsed = collapsedSections[section.titleKey] ?? false
 
             return (
-              <div key={section.title} className="space-y-1">
+              <div key={section.titleKey} className="space-y-1">
                 {/* Collapsible Header */}
                 <button
-                  onClick={() => toggleSection(section.title)}
+                  onClick={() => toggleSection(section.titleKey)}
                   className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors group"
                 >
                   <div className="flex items-center gap-2">
                     <p className="text-[10px] uppercase tracking-[0.3em] text-muted font-bold opacity-80 group-hover:text-ink transition-colors">
-                      {section.title}
+                      {sectionTitle}
                     </p>
                   </div>
                   <svg
@@ -370,7 +325,7 @@ export default function Sidebar({ open, onClose }) {
                           <span className={`transition-colors ${active ? 'text-heart-purple' : 'text-muted group-hover:text-ink'}`}>
                             {link.icon}
                           </span>
-                          <span className="truncate">{link.label}</span>
+                          <span className="truncate">{t(link.labelKey)}</span>
                         </div>
 
                         {link.badge && unreadCount > 0 && (
@@ -418,7 +373,7 @@ export default function Sidebar({ open, onClose }) {
                         <VerifiedBadge verified={Boolean(profile?.is_verified)} />
                       </div>
                       <span className="text-[11px] text-muted flex items-center gap-1">
-                        Coins: <span className="font-semibold text-ink">{profile.coins ?? 0}</span>
+                        {t('common.coins')}: <span className="font-semibold text-ink">{profile.coins ?? 0}</span>
                       </span>
                     </div>
                   </div>
@@ -442,7 +397,7 @@ export default function Sidebar({ open, onClose }) {
               onClick={onClose}
               className="btn-primary w-full inline-flex justify-center !py-2.5 text-sm shadow-lg shadow-heart-purple/20"
             >
-              Sign in
+              {t('common.signIn')}
             </Link>
           )}
 
@@ -454,15 +409,15 @@ export default function Sidebar({ open, onClose }) {
               rel="noopener noreferrer"
               className="hover:text-ink transition-colors"
             >
-              Privacy
+              {t('common.privacy')}
             </a>
             <span>•</span>
             <Link to="/faq" onClick={onClose} className="hover:text-ink transition-colors">
-              FAQ
+              {t('common.faq')}
             </Link>
             <span>•</span>
             <Link to="/support" onClick={onClose} className="hover:text-ink transition-colors">
-              Support
+              {t('common.support')}
             </Link>
           </div>
         </div>
@@ -470,3 +425,4 @@ export default function Sidebar({ open, onClose }) {
     </>
   )
 }
+

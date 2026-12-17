@@ -1,10 +1,11 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useTranslation } from '../lib/useTranslation'
 
 const SIDE_TABS = [
   {
     to: '/dashboard',
-    label: 'Home',
+    labelKey: 'tabs.home',
     icon: (
       <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
         <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
@@ -12,18 +13,27 @@ const SIDE_TABS = [
     ),
   },
   {
-    to: '/spin',
-    label: 'Spin',
+    to: '/gamers',
+    labelKey: 'tabs.gamers',
     icon: (
       <svg className="w-5 h-5 fill-none stroke-current stroke-2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 3v18M3 12h18M12 12l6.36-6.36M12 12L5.64 18.36M12 12l6.36 6.36M12 12L5.64 5.64" />
+        <path d="M6.5 11.5h4m-2-2v4m6-1h.01M17 10h.01M5.5 18h13a3 3 0 0 0 2.9-3.8l-1-3.5a3 3 0 0 0-2.9-2.2h-11a3 3 0 0 0-2.9 2.2l-1 3.5A3 3 0 0 0 5.5 18Z" />
+        <path d="M8 8.5 9 6h6l1 2.5" />
+      </svg>
+    ),
+  },
+  {
+    to: '/inventory',
+    labelKey: 'tabs.inventory',
+    icon: (
+      <svg className="w-5 h-5 fill-none stroke-current stroke-2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
       </svg>
     ),
   },
   {
     to: '/random-chat',
-    label: 'Random',
+    labelKey: 'tabs.random',
     icon: (
       <svg className="w-5 h-5 fill-none stroke-current stroke-2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="3" />
@@ -37,11 +47,22 @@ const SIDE_TABS = [
   },
   {
     to: '/profile',
-    label: 'Profile',
+    labelKey: 'tabs.profile',
     icon: (
       <svg className="w-5 h-5 fill-none stroke-current stroke-2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
         <circle cx="12" cy="7" r="4" />
+      </svg>
+    ),
+  },
+  {
+    to: '/more',
+    labelKey: 'tabs.more',
+    icon: (
+      <svg className="h-5 w-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="5" cy="12" r="2" />
+        <circle cx="12" cy="12" r="2" />
+        <circle cx="19" cy="12" r="2" />
       </svg>
     ),
   },
@@ -55,6 +76,7 @@ const HEART_ICON = (
 
 export default function BottomTabBar() {
   const { session, unreadCount } = useAuth()
+  const { t } = useTranslation()
   const location = useLocation()
 
   if (!session) return null
@@ -67,20 +89,25 @@ export default function BottomTabBar() {
   const rightTabs = SIDE_TABS.slice(half)
 
   const renderTab = (tab) => {
-    const active = location.pathname === tab.to
+    const active =
+      location.pathname === tab.to ||
+      (tab.to === '/gamers' &&
+        ['/games', '/spin', '/teammates'].some(
+          (path) => location.pathname === path || location.pathname.startsWith(`${path}/`)
+        ))
     return (
       <Link
         key={tab.to}
         to={tab.to}
-        className={`relative flex-1 flex flex-col items-center justify-center py-2 text-[10px] font-medium transition-all duration-200 ${
+        className={`relative flex-1 flex flex-col items-center justify-center py-2 text-[10px] font-medium transition-all duration-200 pressable ${
           active ? 'text-heart-purple font-semibold scale-105' : 'text-muted hover:text-ink'
         }`}
       >
         {active && (
-          <span className="absolute top-0 w-8 h-0.5 bg-heart-purple rounded-full shadow-[0_0_8px_rgba(168,85,247,0.8)]" />
+          <span key={`indicator-${tab.to}`} className="absolute top-0 w-8 h-0.5 bg-heart-purple rounded-full shadow-[0_0_8px_rgba(168,85,247,0.8)] animate-tabPop" />
         )}
 
-        <span className="relative mb-0.5 flex items-center justify-center">
+        <span key={active ? `icon-active-${tab.to}` : `icon-${tab.to}`} className={`relative mb-0.5 flex items-center justify-center ${active ? 'animate-tabPop' : ''}`}>
           {tab.icon}
 
           {tab.badge && unreadCount > 0 && (
@@ -89,7 +116,7 @@ export default function BottomTabBar() {
             </span>
           )}
         </span>
-        <span>{tab.label}</span>
+        <span>{tab.labelKey ? t(tab.labelKey) : tab.label}</span>
       </Link>
     )
   }
@@ -105,15 +132,15 @@ export default function BottomTabBar() {
       <div className="relative flex-1 flex flex-col items-center justify-end">
         <Link
           to="/radar"
-          aria-label="Admirers"
-          className={`absolute -top-6 flex flex-col items-center gap-1 transition-transform duration-200 ${
+          aria-label={t('tabs.admirers')}
+          className={`absolute -top-6 flex flex-col items-center gap-1 transition-transform duration-200 pressable ${
             admirersActive ? 'scale-105' : 'hover:scale-105'
           }`}
         >
           <span
             className={`w-14 h-14 rounded-full flex items-center justify-center shadow-glow ring-4 ring-midnight transition-colors ${
               admirersActive
-                ? 'bg-heart-purple text-midnight'
+                ? 'bg-heart-purple text-midnight animate-heartBeat'
                 : 'bg-gradient-to-br from-heart-purple to-heart-red text-white'
             }`}
           >
@@ -125,7 +152,7 @@ export default function BottomTabBar() {
             admirersActive ? 'text-heart-purple font-semibold' : 'text-muted'
           }`}
         >
-          Admirers
+          {t('tabs.admirers')}
         </span>
       </div>
 
@@ -133,3 +160,4 @@ export default function BottomTabBar() {
     </nav>
   )
 }
+

@@ -1,0 +1,194 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Until It's Purple - cover</title>
+<link rel="stylesheet" href="theme.css" />
+<style>
+  .stage { width: 1080px; height: 1920px; }
+
+  .top {
+    position: absolute;
+    top: 64px;
+    left: 78px;
+    right: 78px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .top .left { display: flex; align-items: center; gap: 14px; }
+  .top .left .eyebrow { font-size: 18px; letter-spacing: 0.3em; }
+  .top .right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    color: #cdb9e8;
+    text-transform: uppercase;
+  }
+  .top .right .box {
+    border: 1px solid rgba(181,123,255,.42);
+    border-radius: 999px;
+    padding: 9px 16px 8px;
+    background: rgba(18,8,33,.7);
+  }
+
+  .genre {
+    position: absolute;
+    top: 133px;
+    left: 0;
+    right: 0;
+    justify-content: center;
+    font-size: 15px;
+    letter-spacing: 0.26em;
+  }
+
+  .title {
+    position: absolute;
+    top: 214px;
+    left: 0;
+    right: 0;
+    text-align: center;
+  }
+  .title .until { font-size: 82px; }
+  .title .purple-word { font-size: 210px; }
+
+  .tagline {
+    position: absolute;
+    top: 532px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 26px;
+    color: #c3aede;
+  }
+  .tagline b { color: #efe2ff; font-weight: 600; }
+
+  .subline {
+    position: absolute;
+    top: 586px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #8b74a8;
+  }
+  .subline span { color: var(--purple); }
+
+  .art { top: 660px; }
+
+  .band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 210px;
+    background: #080310;
+    border-top: 1px solid rgba(181,123,255,.34);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 78px;
+  }
+  .band::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 78px;
+    width: 120px;
+    height: 1px;
+    background: #d9b8ff;
+    box-shadow: 0 0 18px rgba(181,123,255,.9);
+  }
+  .band .col { display: flex; flex-direction: column; gap: 10px; }
+  .band .kicker {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--purple);
+  }
+  .band .headline {
+    font-family: 'Fraunces', serif;
+    font-size: 31px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #f0e4ff;
+  }
+  .band .right { text-align: right; }
+  .band .right .headline {
+    font-family: 'Jakarta', sans-serif;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+    color: #d8c6ef;
+    text-transform: uppercase;
+  }
+  .band .right .headline span { color: var(--purple); }
+  .handle {
+    position: absolute;
+    bottom: 34px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    color: #7f6a99;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="halftone"></div>
+
+  <!-- ================= ART ================= -->
+  <img class="art" src="art.svg" width="1080" height="1050" alt="" />
+
+  <!-- ================= TEXT ================= -->
+  <div class="top">
+    <div class="left">
+      <span class="dot"></span>
+      <span class="eyebrow">A Crush Counter Story</span>
+    </div>
+    <div class="right">
+      <span class="box">Coming Soon</span>
+    </div>
+  </div>
+
+  <div class="genre">
+    <span>Romance</span><i></i><span>Slow Burn</span><i></i><span>Secret Identity</span>
+  </div>
+
+  <h1 class="title">
+    <span class="until">Until <em>it's</em></span>
+    <span class="purple-word">PURPLE</span>
+  </h1>
+
+  <p class="tagline">Some hearts take longer to turn.</p>
+  <p class="subline">Green. Red. Yellow. <span>Purple.</span> She only ever wanted one.</p>
+
+  <div class="vignette"></div>
+  <div class="grain"></div>
+
+  <div class="band">
+    <div class="col">
+      <div class="kicker">Episode 01</div>
+      <div class="headline">The Heart I Didn't Send</div>
+    </div>
+    <div class="col right">
+      <div class="kicker">First Episode</div>
+      <div class="headline">Coming <span>Soon</span></div>
+    </div>
+  </div>
+  <div class="handle">@yourhandle &nbsp;&middot;&nbsp; coming soon to Webtoon Canvas</div>
+</div>
+</body>
+</html>
+

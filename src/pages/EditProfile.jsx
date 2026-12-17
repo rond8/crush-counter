@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { updateProfile, uploadAvatar, updateUsername } from '../lib/profile'
+import { importProviderAvatar, updateProfile, uploadAvatar, updateUsername } from '../lib/profile'
 import { calculateAge } from '../lib/age'
 import { searchArtists } from '../lib/music'
 
@@ -117,6 +117,16 @@ export default function EditProfile() {
 
     setSaving(true)
     try {
+      let savedAvatarUrl = avatarUrl || null
+      let avatarImportFailed = false
+      if (savedAvatarUrl && !savedAvatarUrl.includes('/storage/v1/object/public/avatars/')) {
+        try {
+          savedAvatarUrl = await importProviderAvatar(user.id, savedAvatarUrl)
+        } catch {
+          avatarImportFailed = true
+        }
+      }
+
       if (cleanUsername !== profile?.username) {
         await updateUsername(user.id, cleanUsername)
       }
@@ -129,7 +139,7 @@ export default function EditProfile() {
       }
 
       await updateProfile(user.id, {
-        avatar_url: avatarUrl || null,
+        avatar_url: savedAvatarUrl,
         gender: gender || null,
         relationship_status: relationshipStatus || null,
         age: computedAge,
@@ -142,7 +152,9 @@ export default function EditProfile() {
         social_links: socialLinksData,
       })
       await refreshProfile()
-      setSuccess('Profile updated successfully!')
+      setSuccess(avatarImportFailed
+        ? 'Profile updated. Upload a new photo to replace the sign-in image that could not be saved.'
+        : 'Profile updated successfully!')
       setTimeout(() => setSuccess(''), 4000)
     } catch (err) {
       setError(err.message || 'Could not save profile changes.')

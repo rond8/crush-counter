@@ -154,6 +154,24 @@
   .card {
     @apply bg-midnight-surface border border-midnight-border rounded-2xl;
   }
+  /* Interactive cards lift slightly — opt-in via .card-interactive so
+     dense lists don't all jump at once. */
+  .card-interactive {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
+  }
+  .card-interactive:hover {
+    transform: translateY(-2px);
+  }
+  .card-interactive:active {
+    transform: translateY(0) scale(0.99);
+  }
+  /* Generic press feedback for icon buttons / tabs */
+  .pressable {
+    transition: transform 0.15s ease;
+  }
+  .pressable:active {
+    transform: scale(0.94);
+  }
   .btn-primary {
     @apply inline-flex items-center justify-center rounded-xl bg-heart-purple text-midnight font-semibold px-5 py-3
       transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
@@ -219,3 +237,375 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ---- App motion system (pure CSS, no JS lib) ---- */
+/* Plain keyframes so .skeleton / .modal-* work even if the
+   Tailwind animation utility isn't used on the same page. */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes fadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(0.94) translateY(10px); }
+  60% { opacity: 1; transform: scale(1.015) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* 4-frame horizontal glove sprite. The element is exactly one frame wide
+   and background-size is 400% x 100%. Because % background-position is
+   relative to (element width - image width), the four valid frame stops
+   are 0%, 33.3333%, 66.6667% and 100% (NOT 25%/50%/75% - those land in
+   the middle of a frame and show a blend of two gloves). Duplicate stops
+   hold each frame for a quarter of the cycle with no interpolation. */
+@keyframes punchSprite {
+  0%, 24.9% { background-position: 0% 0%; }        /* frame 1 - idle      */
+  25%, 49.9% { background-position: 33.3333% 0%; } /* frame 2 - wind-up   */
+  50%, 74.9% { background-position: 66.6667% 0%; } /* frame 3 - punch!    */
+  75%, 100% { background-position: 100% 0%; }      /* frame 4 - reseed    */
+}
+
+@keyframes punchBagShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-4px, -4px) rotate(-2deg); }
+  50% { transform: translate(4px, 4px) rotate(2deg); }
+  75% { transform: translate(-4px, 4px) rotate(-1deg); }
+}
+
+/* Stencil easter egg: the artwork draws itself left-to-right while a
+   pencil glides along the reveal edge. Both animations share duration,
+   delay and easing so the pencil tracks the clip frontier. */
+@keyframes drawReveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes pencilGlide {
+  0% { left: 0%; opacity: 1; }
+  96% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+@layer utilities {
+  /* Scroll-reveal: starts hidden, .is-visible transitions in.
+     Reveal.jsx toggles .is-visible via IntersectionObserver. */
+  .reveal {
+    opacity: 0;
+    transform: translateY(18px) scale(0.995);
+    transition:
+      opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+    will-change: opacity, transform;
+  }
+  .reveal.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  /* Shimmer skeleton for loading states */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: rgba(148, 163, 184, 0.14);
+    background-image: linear-gradient(
+      100deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.12) 50%,
+      transparent 80%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+  html.light .skeleton {
+    background-color: rgba(100, 116, 139, 0.12);
+    background-image: linear-gradient(
+      100deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.7) 50%,
+      transparent 80%
+    );
+  }
+
+  /* Modal pieces — pair with animate-fadeIn / animate-popIn */
+  .modal-backdrop {
+    animation: fadeIn 0.25s ease-out both;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-panel {
+    animation: popIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transform-origin: center;
+    max-height: 90vh;
+    overflow-y: auto;
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+
+  /* Stencil easter egg: the card pops in, then the artwork "draws"
+     itself with a pencil riding the reveal edge. */
+  .draw-in {
+    animation: drawReveal 3.2s ease-in-out 0.35s both;
+  }
+  .draw-pencil {
+    animation: pencilGlide 3.2s ease-in-out 0.35s both;
+  }
+  /* The artwork is light-gray strokes — darken to ink so it reads on white. */
+  .ink-art {
+    filter: brightness(0.3) contrast(1.15);
+  }
+}
+
+html.reduce-motion .reveal {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+html.reduce-motion .skeleton,
+html.reduce-motion .animate-pageIn,
+html.reduce-motion .animate-riseIn,
+html.reduce-motion .animate-popIn,
+html.reduce-motion .animate-fadeIn,
+html.reduce-motion .animate-floatSoft,
+html.reduce-motion .animate-heartBeat,
+html.reduce-motion .draw-in,
+html.reduce-motion .draw-pencil,
+html.reduce-motion .modal-backdrop,
+html.reduce-motion .modal-panel {
+  animation: none !important;
+}
+/* The stencil easter egg art: keep it fully revealed even with reduced
+   motion (the clip-path animation is what hides it while "drawing"). */
+html.reduce-motion .draw-in {
+  clip-path: none;
+}
+
+/* =========================================================
+   Living Flag
+   ========================================================= */
+.living-flag {
+  --flag-w: 200px;
+  --flag-h: 126px;
+  --pole-w: 7px;
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12px;
+}
+
+.living-flag--sm {
+  --flag-w: 66px;
+  --flag-h: 42px;
+  --pole-w: 4px;
+  padding-top: 6px;
+}
+
+.living-flag--md {
+  --flag-w: 118px;
+  --flag-h: 76px;
+  --pole-w: 5px;
+  padding-top: 9px;
+}
+
+.living-flag--lg {
+  --flag-w: 200px;
+  --flag-h: 126px;
+  --pole-w: 7px;
+}
+
+.living-flag--hero {
+  --flag-w: 252px;
+  --flag-h: 158px;
+  --pole-w: 8px;
+}
+
+@media (max-width: 380px) {
+  .living-flag--hero {
+    --flag-w: 196px;
+    --flag-h: 124px;
+  }
+}
+
+.living-flag__pole {
+  position: relative;
+  width: var(--pole-w);
+  height: calc(var(--flag-h) + 14px);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fdf4ff 0%, #c9b6e0 32%, #8b73a6 68%, #4d3a62 100%);
+  box-shadow:
+    inset -2px 0 2px rgba(0, 0, 0, 0.35),
+    0 0 14px rgba(255, 255, 255, 0.08);
+  flex: none;
+}
+
+.living-flag__pole::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * (var(--pole-w) + 5px));
+  left: 50%;
+  width: calc(var(--pole-w) + 8px);
+  height: calc(var(--pole-w) + 8px);
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #fff9de 0%, #f7d572 42%, #a97c13 100%);
+  box-shadow: 0 0 16px rgba(247, 213, 114, 0.6);
+}
+
+.living-flag__stage {
+  position: relative;
+  width: var(--flag-w);
+  height: var(--flag-h);
+  margin-left: -1px;
+  flex: none;
+}
+
+.living-flag__cloth {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 3px 16px 14px 3px;
+  clip-path: polygon(0 3%, 100% 0, 94% 50%, 100% 100%, 0 97%);
+  transform-origin: 0% 50%;
+  animation: livingFlagWave 4.4s ease-in-out infinite;
+  box-shadow:
+    0 14px 30px -14px rgba(0, 0, 0, 0.65),
+    0 0 26px -6px var(--flag-glow);
+  transition: box-shadow 500ms ease;
+  will-change: transform;
+}
+
+.living-flag__layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity 90ms linear;
+}
+
+.living-flag__sheen {
+  position: absolute;
+  inset: -20% -10%;
+  background: linear-gradient(
+    105deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.42) 44%,
+    rgba(255, 255, 255, 0.08) 52%,
+    transparent 64%
+  );
+  transform: translateX(-130%);
+  animation: livingFlagSheen 4.4s ease-in-out infinite;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.living-flag__emblem {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--flag-h) * 0.32);
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.9), 0 0 30px rgba(54, 255, 148, 0.9);
+  animation: livingFlagEmblem 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.living-flag.is-full-green .living-flag__cloth {
+  box-shadow:
+    0 16px 38px -12px rgba(0, 0, 0, 0.55),
+    0 0 34px 2px var(--flag-glow),
+    0 0 70px 10px rgba(48, 255, 140, 0.4);
+  animation:
+    livingFlagWave 4.4s ease-in-out infinite,
+    livingFlagGlow 2.6s ease-in-out infinite;
+}
+
+.living-flag__sparkles {
+  position: absolute;
+  inset: -18px -12px -30px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.living-flag__sparkles span {
+  position: absolute;
+  left: var(--x);
+  bottom: 4%;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #c8ffdd;
+  box-shadow: 0 0 10px #4dff95, 0 0 18px rgba(77, 255, 149, 0.7);
+  opacity: 0;
+  transform: scale(var(--scale));
+  animation: livingFlagSparkle 1.7s ease-out var(--delay) both;
+}
+
+@keyframes livingFlagWave {
+  0%,
+  100% {
+    transform: perspective(680px) rotateY(-7deg) rotateZ(0deg) skewY(0.6deg) scaleX(1);
+  }
+  32% {
+    transform: perspective(680px) rotateY(8deg) rotateZ(-0.7deg) skewY(-1.5deg) scaleX(1.018);
+  }
+  68% {
+    transform: perspective(680px) rotateY(-3deg) rotateZ(0.5deg) skewY(1.2deg) scaleX(0.994);
+  }
+}
+
+@keyframes livingFlagSheen {
+  0%,
+  55% {
+    transform: translateX(-130%);
+  }
+  85%,
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+@keyframes livingFlagGlow {
+  0%,
+  100% {
+    filter: brightness(1) saturate(1);
+  }
+  50% {
+    filter: brightness(1.14) saturate(1.18);
+  }
+}
+
+@keyframes livingFlagEmblem {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.92) rotate(-8deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08) rotate(6deg);
+  }
+}
+
+@keyframes livingFlagSparkle {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.4) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), -96px, 0) scale(1.15) rotate(160deg);
+  }
+}
+
+html.reduce-motion .living-flag__cloth,
+html.reduce-motion .living-flag__sheen,
+html.reduce-motion .living-flag__emblem,
+html.reduce-motion .living-flag__sparkles span {
+  animation: none !important;
+}
+

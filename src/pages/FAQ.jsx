@@ -105,6 +105,19 @@ export default function FAQ() {
         ))}
       </section>
 
+      {/* About / Information — includes the app ownership verification code
+          used by ad networks (Mitgo/Admitad). Do not remove the code. */}
+      <section className="card p-5 space-y-3 border border-white/5">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-muted">About Us</h2>
+        <p className="text-sm text-muted leading-relaxed">
+          Crush Counter is a free social app for secret crushes, anonymous hearts, whispers,
+          games, and daily fun with your friends. Built with care and updated regularly.
+        </p>
+        <p className="text-xs text-muted/80 break-all">
+          Verification code: 351e
+        </p>
+      </section>
+
       <div className="text-center pt-8 border-t border-white/5">
         <p className="text-sm text-muted">
           Still have questions? <Link to="/support" className="text-heart-purple hover:underline font-bold">Contact Support</Link>

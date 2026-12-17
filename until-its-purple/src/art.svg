@@ -1,0 +1,166 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" class="art" width="1080" height="1050" viewBox="0 0 1080 1050" aria-hidden="true">
+    <defs>
+      <linearGradient id="moon" x1="0.2" y1="0" x2="0.8" y2="1">
+        <stop offset="0" stop-color="#f3e4ff"/>
+        <stop offset="0.34" stop-color="#c79bff"/>
+        <stop offset="0.68" stop-color="#9758f2"/>
+        <stop offset="1" stop-color="#6424bf"/>
+      </linearGradient>
+      <radialGradient id="moonGlow" cx="0.5" cy="0.46" r="0.5">
+        <stop offset="0" stop-color="#b57bff" stop-opacity="0.62"/>
+        <stop offset="0.55" stop-color="#8b4dff" stop-opacity="0.2"/>
+        <stop offset="1" stop-color="#8b4dff" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="rim" x1="0" y1="0" x2="0.4" y2="1">
+        <stop offset="0" stop-color="#f0dcff" stop-opacity="0.9"/>
+        <stop offset="0.55" stop-color="#b57bff" stop-opacity="0.35"/>
+        <stop offset="1" stop-color="#7e44e4" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff4ff"/>
+        <stop offset="0.55" stop-color="#d9b3ff"/>
+        <stop offset="1" stop-color="#9a5bff"/>
+      </linearGradient>
+      <linearGradient id="cityFade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#140926"/>
+        <stop offset="1" stop-color="#07020d"/>
+      </linearGradient>
+      <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="26"/>
+      </filter>
+      <filter id="soft2" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="10"/>
+      </filter>
+      <path id="hp" d="M50 88.49C50 63.35 70.35 43 95.5 43C114 43 130 54 137 70C144 54 160 43 178.5 43C203.65 43 224 63.35 224 88.49C224 130 137 190 137 190C137 190 50 130 50 88.49Z"/>
+      <clipPath id="hclip"><use href="#hp"/></clipPath>
+      <pattern id="tone" width="11" height="11" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1.15" fill="#3d0d82" opacity="0.32"/>
+      </pattern>
+      <symbol id="mini" viewBox="0 0 24 24">
+        <path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z" fill="currentColor"/>
+      </symbol>
+    </defs>
+
+    <!-- atmosphere -->
+    <ellipse cx="540" cy="300" rx="470" ry="420" fill="url(#moonGlow)"/>
+    <ellipse cx="540" cy="300" rx="392" ry="368" fill="none" stroke="#f4e9ff" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="2 13"/>
+
+    <!-- stars -->
+    <g fill="#f4e9ff">
+      <path d="M118 190 l4 12 12 4 -12 4 -4 12 -4 -12 -12 -4 12 -4z" opacity=".7"/>
+      <path d="M936 158 l3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3z" opacity=".55"/>
+      <path d="M892 388 l2.5 7 7 2.5 -7 2.5 -2.5 7 -2.5 -7 -7 -2.5 7 -2.5z" opacity=".45"/>
+      <path d="M196 452 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z" opacity=".4"/>
+      <circle cx="820" cy="238" r="2.2" opacity=".6"/>
+      <circle cx="284" cy="300" r="1.8" opacity=".5"/>
+      <circle cx="740" cy="456" r="1.6" opacity=".4"/>
+    </g>
+
+    <!-- heart moon -->
+    <g transform="translate(230 20) scale(2.26)">
+      <use href="#hp" fill="url(#moon)"/>
+      <g clip-path="url(#hclip)">
+        <rect x="0" y="0" width="274" height="233" fill="url(#tone)" opacity="0.5"/>
+        <circle cx="92" cy="96" r="21" fill="#5f1fb8" opacity="0.13"/>
+        <circle cx="178" cy="76" r="13" fill="#5f1fb8" opacity="0.11"/>
+        <circle cx="202" cy="140" r="27" fill="#5f1fb8" opacity="0.1"/>
+        <circle cx="118" cy="158" r="12" fill="#5f1fb8" opacity="0.13"/>
+        <ellipse cx="92" cy="70" rx="40" ry="23" fill="#ffffff" opacity="0.18" transform="rotate(-26 92 70)"/>
+        <ellipse cx="170" cy="168" rx="72" ry="44" fill="#3d0d82" opacity="0.12" transform="rotate(-18 170 168)"/>
+      </g>
+    </g>
+
+    <!-- drifting hearts in the four app colors -->
+    <g opacity="0.75">
+      <use href="#mini" x="168" y="606" width="30" height="30" color="#ff5c7a"/>
+      <use href="#mini" x="824" y="742" width="22" height="22" color="#ffcb57"/>
+      <use href="#mini" x="286" y="792" width="18" height="18" color="#5fd68a"/>
+      <use href="#mini" x="742" y="590" width="26" height="26" color="#ff5c7a"/>
+      <use href="#mini" x="900" y="624" width="16" height="16" color="#5fd68a"/>
+    </g>
+
+    <!-- city -->
+    <g opacity="0.92">
+      <path d="M0 1000V846h54v-38h44v58h38v-96h52v96h40v-52h58v52h44v-126h62v126h40v-44h54v44h40v-84h60v84h42v-58h50v58h40v-108h58v108h46v-40h56v154z" fill="url(#cityFade)"/>
+      <g fill="#b57bff" opacity="0.36">
+        <rect x="64" y="862" width="8" height="10"/><rect x="84" y="862" width="8" height="10"/>
+        <rect x="144" y="824" width="7" height="9"/><rect x="162" y="842" width="7" height="9"/>
+        <rect x="244" y="792" width="8" height="10"/><rect x="264" y="812" width="8" height="10"/>
+        <rect x="346" y="872" width="8" height="10"/><rect x="364" y="890" width="8" height="10"/>
+        <rect x="436" y="828" width="8" height="10"/><rect x="456" y="848" width="8" height="10"/>
+        <rect x="602" y="880" width="8" height="10"/><rect x="620" y="898" width="8" height="10"/>
+        <rect x="704" y="812" width="8" height="10"/><rect x="722" y="832" width="8" height="10"/>
+        <rect x="802" y="862" width="8" height="10"/><rect x="820" y="882" width="8" height="10"/>
+        <rect x="900" y="786" width="8" height="10"/><rect x="918" y="806" width="8" height="10"/>
+        <rect x="982" y="842" width="8" height="10"/><rect x="1000" y="862" width="8" height="10"/>
+      </g>
+    </g>
+
+    <!-- rooftop ledge -->
+    <rect x="0" y="1000" width="1080" height="10" fill="#1a0c2e"/>
+    <rect x="0" y="1010" width="1080" height="40" fill="#07020d"/>
+
+    <!-- ============ LEFT FIGURE ============ -->
+    <g transform="translate(20 700) scale(0.78)">
+      <ellipse cx="150" cy="128" rx="74" ry="86" fill="#8b4dff" opacity="0.16" filter="url(#soft2)"/>
+      <!-- long hair / head silhouette -->
+      <path d="M98 122C90 66 116 38 152 38C190 38 216 68 212 122C209 160 202 200 196 238L176 238C182 198 186 160 184 136C182 112 170 96 152 96C132 96 118 112 116 138C114 166 118 204 124 238L106 238C100 200 94 158 98 122Z" fill="#07020d"/>
+      <ellipse cx="152" cy="120" rx="50" ry="58" fill="#07020d"/>
+      <path d="M136 164H168V224H136Z" fill="#07020d"/>
+      <!-- torso + hoodie -->
+      <path d="M36 505C36 380 60 300 112 218L190 218C246 250 266 376 266 505Z" fill="#07020d"/>
+      <path d="M112 218C124 248 180 248 190 218" fill="none" stroke="#1b0d2b" stroke-width="7" stroke-linecap="round"/>
+      <path d="M118 248C136 312 138 420 136 505" fill="none" stroke="#120820" stroke-width="3" opacity="0.9"/>
+      <!-- raised arm -->
+      <path d="M232 332C250 302 264 274 268 248" fill="none" stroke="#07020d" stroke-width="32" stroke-linecap="round"/>
+      <!-- phone -->
+      <g transform="rotate(-8 282 236)">
+        <rect x="260" y="198" width="46" height="82" rx="10" fill="#160a27" stroke="#6d4a9b" stroke-width="2"/>
+        <rect x="266" y="206" width="34" height="66" rx="6" fill="url(#screen)"/>
+        <ellipse cx="283" cy="239" rx="48" ry="52" fill="#b57bff" opacity="0.34" filter="url(#soft2)"/>
+      </g>
+      <circle cx="270" cy="246" r="14" fill="#07020d"/>
+      <!-- rim light -->
+      <path d="M212 122C209 160 202 200 196 238" fill="none" stroke="url(#rim)" stroke-width="5" stroke-linecap="round"/>
+      <path d="M266 505C264 400 250 334 210 252" fill="none" stroke="url(#rim)" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+      <path d="M232 332C250 302 264 274 268 248" fill="none" stroke="url(#rim)" stroke-width="2.2" stroke-linecap="round" opacity="0.42"/>
+    </g>
+
+    <!-- ============ RIGHT FIGURE (mirrored) ============ -->
+    <g transform="translate(1060 700) scale(-0.78 0.78)">
+      <ellipse cx="150" cy="128" rx="74" ry="86" fill="#ffa3da" opacity="0.1" filter="url(#soft2)"/>
+      <!-- beanie -->
+      <path d="M100 102C94 58 120 30 152 30C184 30 210 58 204 102Z" fill="#07020d"/>
+      <rect x="94" y="92" width="116" height="26" rx="11" fill="#07020d"/>
+      <path d="M100 98H204" fill="none" stroke="url(#rim)" stroke-width="2.4" stroke-linecap="round" opacity="0.45"/>
+      <!-- head + short hair -->
+      <path d="M102 120C100 154 104 188 110 224L126 224C118 188 114 154 116 126Z" fill="#07020d"/>
+      <path d="M202 120C204 154 200 188 194 224L178 224C186 188 190 154 188 126Z" fill="#07020d"/>
+      <ellipse cx="152" cy="122" rx="50" ry="58" fill="#07020d"/>
+      <path d="M136 166H168V224H136Z" fill="#07020d"/>
+      <!-- torso + hoodie -->
+      <path d="M36 505C36 380 60 300 112 218L190 218C246 250 266 376 266 505Z" fill="#07020d"/>
+      <path d="M112 218C124 248 180 248 190 218" fill="none" stroke="#1b0d2b" stroke-width="7" stroke-linecap="round"/>
+      <path d="M116 248C134 312 136 420 134 505" fill="none" stroke="#120820" stroke-width="3" opacity="0.9"/>
+      <!-- raised arm -->
+      <path d="M232 332C250 302 264 274 268 248" fill="none" stroke="#07020d" stroke-width="32" stroke-linecap="round"/>
+      <!-- phone -->
+      <g transform="rotate(-8 282 236)">
+        <rect x="260" y="198" width="46" height="82" rx="10" fill="#160a27" stroke="#6d4a9b" stroke-width="2"/>
+        <rect x="266" y="206" width="34" height="66" rx="6" fill="url(#screen)"/>
+        <ellipse cx="283" cy="239" rx="48" ry="52" fill="#b57bff" opacity="0.34" filter="url(#soft2)"/>
+      </g>
+      <circle cx="270" cy="246" r="14" fill="#07020d"/>
+      <!-- rim light -->
+      <path d="M204 102C210 140 200 190 194 224" fill="none" stroke="url(#rim)" stroke-width="5" stroke-linecap="round"/>
+      <path d="M266 505C264 400 250 334 210 252" fill="none" stroke="url(#rim)" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+      <path d="M232 332C250 302 264 274 268 248" fill="none" stroke="url(#rim)" stroke-width="2.2" stroke-linecap="round" opacity="0.42"/>
+    </g>
+
+    <!-- the string between two phones -->
+    <path d="M245 866C360 975 720 975 835 866" fill="none" stroke="#d9b8ff" stroke-width="2.4" stroke-dasharray="1 15" stroke-linecap="round" opacity="0.55"/>
+    <g transform="translate(540 956)">
+      <use href="#mini" x="-26" y="-26" width="52" height="52" color="#b57bff" opacity="0.95"/>
+      <circle cx="0" cy="0" r="40" fill="#b57bff" opacity="0.22" filter="url(#soft2)"/>
+    </g>
+  </svg>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Until It's Purple — social card</title>
+<link rel="stylesheet" href="theme.css" />
+<link rel="stylesheet" href="cards.css" />
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="heart" viewBox="0 0 24 24">
+    <path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z" fill="currentColor"/>
+  </symbol>
+</svg>
+
+<div id="root"></div>
+
+<script>
+  const cards = {
+    hook: `
+      <div class="card">
+        <div class="frame"></div>
+        <div class="halftone"></div>
+        <div class="vignette"></div>
+        <div class="grain"></div>
+
+        <div class="topline">
+          <span class="brand"><i></i>Until It's Purple</span>
+          <span>A Crush Counter Story</span>
+        </div>
+
+        <div class="hook-body">
+          <h2>Everyone's heart<br>has a <em>color.</em></h2>
+          <p class="pending-line">Yours is still pending.</p>
+          <div class="pending-heart">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z"
+                    fill="none" stroke="#9b84b8" stroke-width="0.65" stroke-dasharray="0.75 0.9" stroke-linejoin="round"/>
+            </svg>
+            <span class="label">Pending</span>
+          </div>
+          <p class="pending-caption">A new webtoon about the colors we give our feelings.</p>
+        </div>
+
+        <div class="hook-foot">
+          <div class="chips">
+            <span class="chip"><svg class="h-purple"><use href="#heart"/></svg>Mutual</span>
+            <span class="chip"><svg class="h-green"><use href="#heart"/></svg>Rival</span>
+            <span class="chip"><svg class="h-red"><use href="#heart"/></svg>Admirer</span>
+            <span class="chip"><svg class="h-yellow"><use href="#heart"/></svg>Not yet</span>
+          </div>
+          <span class="cta">Coming soon</span>
+        </div>
+      </div>`,
+
+    lore: `
+      <div class="card">
+        <div class="frame"></div>
+        <div class="halftone"></div>
+        <div class="vignette"></div>
+        <div class="grain"></div>
+
+        <div class="lore-head">
+          <div class="kicker">The rules of Crush Counter</div>
+          <h2>Four colors.<br>One <em>answer.</em></h2>
+        </div>
+
+        <div class="lore-rows">
+          <div class="lore-row">
+            <span class="glyph"><svg class="h-purple"><use href="#heart"/></svg></span>
+            <span class="name">Purple</span>
+            <span class="desc">You both chose each other.<br>Nobody has to guess.</span>
+          </div>
+          <div class="lore-row">
+            <span class="glyph"><svg class="h-green"><use href="#heart"/></svg></span>
+            <span class="name">Green</span>
+            <span class="desc">Someone chose them first.<br>You're not the only one.</span>
+          </div>
+          <div class="lore-row">
+            <span class="glyph"><svg class="h-red"><use href="#heart"/></svg></span>
+            <span class="name">Red</span>
+            <span class="desc">Someone chose you.<br>The app won't say who.</span>
+          </div>
+          <div class="lore-row">
+            <span class="glyph"><svg class="h-yellow"><use href="#heart"/></svg></span>
+            <span class="name">Yellow</span>
+            <span class="desc">They don't exist yet.<br>Or you typed it wrong.</span>
+          </div>
+        </div>
+
+        <div class="lore-foot">
+          <span>Nia has been waiting on purple for <b>412 days.</b></span>
+          <span class="cta">Coming soon</span>
+        </div>
+      </div>`,
+
+    quote: `
+      <div class="card quote-card">
+        <div class="frame"></div>
+        <div class="halftone"></div>
+        <div class="vignette"></div>
+        <div class="grain"></div>
+
+        <div class="topline">
+          <span class="brand"><i></i>Until It's Purple</span>
+          <span>Episode 03</span>
+        </div>
+
+        <div class="quote-mark">&ldquo;</div>
+        <p class="quote-text">I don't want<br>a maybe.<br>I want <em>purple.</em></p>
+        <p class="quote-attr">Nia</p>
+
+        <div class="quote-watermark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z"
+                  fill="none" stroke="#b57bff" stroke-width="0.35"/>
+          </svg>
+        </div>
+
+        <div class="quote-foot">
+          <span class="title-mini">Some hearts take longer to turn.</span>
+          <span class="num">A Crush Counter Story</span>
+        </div>
+      </div>`,
+
+    launch: `
+      <div class="card launch">
+        <div class="bg"></div>
+        <div class="scene"><img src="art.svg" alt="" /></div>
+        <div class="wash"></div>
+        <div class="halftone"></div>
+        <div class="grain"></div>
+        <div class="vignette"></div>
+
+        <div class="content">
+          <span class="kicker">Until It's Purple</span>
+          <span class="live"><i></i>Coming Soon</span>
+        </div>
+
+        <div class="bottom">
+          <div class="ep">A Crush Counter Story · Episode 01</div>
+          <h2>Nia waited <em>412 days</em> for purple.</h2>
+          <div class="read">Coming soon to Webtoon Canvas</div>
+          <div class="footline">
+            <span>New episodes weekly</span>
+            <span>@yourhandle</span>
+          </div>
+        </div>
+      </div>`,
+  };
+
+  const key = new URLSearchParams(location.search).get('c') || 'hook';
+  document.getElementById('root').innerHTML = cards[key] || cards.hook;
+  document.title = 'Until It\'s Purple — ' + key;
+</script>
+</body>
+</html>

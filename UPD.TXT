@@ -1,7 +1,64 @@
-CRUSH COUNTER - UPDATE HISTORY (v1.2 - v1.9.3)
+CRUSH COUNTER - UPDATE HISTORY (v1.2 - v2.1.7)
 --------------------------------------------
 
-[v1.9.3] - LATEST
+[v2.1.7] - LIVING FLAG
+- Living Flag reputation: every profile has a 0-100 flag score and one
+  of five colours (full red, half red, neutral, half green, full green).
+- Slow 2-second colour morph on profile open, with crossfaded flag
+  assets and a sparkle burst when a flag turns FULL GREEN.
+- Profile and public profiles show a big waving flag plus "72% Green Flag".
+- Featured leaderboard shows a small flag dot next to each Fame number.
+- Inbox shows the sender's flag colour on priority/Sword messages, and
+  green-flag senders rise to the top of priority threads.
+- Green Flag: +2. Red Flag: -3 (-1 if the sender's own flag is below 30).
+- 1 free Green + 1 free Red per day; extra flags cost 5 coins.
+- Red Flags also consume a Shield or require a rewarded ad.
+- Predefined tags only (no free text) + anonymous toggle.
+- Every flag can be reported; 3 reports auto-hides it for review.
+- Daily decay: 1 point towards 50 every 24h without a flag (server-side
+  pg_cron when available, plus lazy catch-up whenever a score is read).
+- Fixed returning users briefly being routed to "Complete Profile" after
+  sign-in, where the form could trap them even though their profile existed.
+- Database: run supabase/migrations/20261022_living_flag.sql, then
+  20261022_living_flag_fix_ambiguous.sql and 20261022_flag_cost_5.sql.
+
+[v2.1.6] - LATEST
+- Punching Gloves Overhaul:
+  * Fixed the punch overlay sprite animation: green screen removed, correct
+    4-frame cycle (idle / wind-up / punch / recover) with the glove at its
+    true aspect ratio instead of stretched or blended frames.
+  * Punch sessions extended from 3 to 10 seconds (client + database RPC).
+  * Using Punching Gloves from Inventory now opens the live tap-to-punch
+    overlay instead of consuming the item with nothing to punch.
+  * Fixed React warning when the punch timer closed the overlay.
+  * New transparent glove icon in Inventory and the Spin wheel.
+- Search Easter eggs: typing the exact username of the leaderboard #1 shows
+  their profile card with "looking for me?"; typing "ton ave" or
+  "nepthali lomongo" draws the artwork on a white card with a
+  Follow-on-Facebook button; typing "esmering" flashes the shy purple
+  heart GIF for 3 seconds (no card, auto-closes).
+- App open counting: every launch is logged server-side for the release
+  insights dashboard (opens today / 7 days / hearts sent by kind).
+- Database: Run '20261020_app_open_log.sql',
+  '20261020_whisper_mentions.sql' and '20261020_proximity_ring.sql' for
+  the new server features (see SQL REQUIRED at the bottom).
+- Radar rework:
+  * Proximity radar is locked while your feelings heart is black (open your
+    heart in My Feelings to scan) or when location permission is denied.
+  * Hit alert shows the number of admirers in range; total admirers chip
+    always visible at the top of the Radar page.
+- Whisper Wall: posting moved to its own full composer page
+  (music + photo + topics + anonymous toggle) — "Post Whisper" opens it.
+- Whisper comments moved to their own thread page (whisper pinned on top,
+  GIF + anonymous composer at the bottom). Clicking any hashtag in a
+  whisper body, comment, or tag chip filters the wall to that tag.
+- Whisper mentions: "@username" in a post or reply links to the profile and
+  sends that user a bell notification with the whisper link.
+- Database: Run '20261020_whisper_mentions.sql' for mention notifications.
+- Database: Run '20261018_punch_session_10_seconds.sql' to extend the
+  session window on the server.
+
+[v1.9.3]
 - Weekly Contest System: Users can now join global polls for 10 coins with 500 coin prizes.
 - Contest Payouts: Automatic prize delivery and admin approval flow for community entries.
 - Search UI: Added real-time search functionality to the rankings list.
@@ -39,3 +96,19 @@ CRUSH COUNTER - UPDATE HISTORY (v1.2 - v1.9.3)
 --------------------------------------------
 SQL REQUIRED FOR v1.7+:
 Open T.SQL and run 'get_whispers_v4' to enable new sorting logic.
+
+SQL REQUIRED FOR v2.1.6:
+Run supabase/migrations/20261018_punch_session_10_seconds.sql to extend
+punch sessions to 10 seconds.
+Run supabase/migrations/20261018_fix_heart_send_target_id.sql to fix the
+blue/miss-you/question heart send RPCs failing with an ambiguous-column
+SQL error.
+Run supabase/migrations/20261020_proximity_ring.sql for the nearby-admirer
+GPS ring (creates user_locations, push_tokens and the update_my_location
++ set_proximity_alerts RPCs). Rings in-app only while the Radar page is
+switched on — no push setup required.
+Run supabase/migrations/20261020_whisper_mentions.sql to send a bell
+notification when someone types @username in a whisper or comment.
+Run supabase/migrations/20261020_app_open_log.sql to start counting app
+opens (times opened today / 7 days) and hearts-sent totals for the
+desktop insights dashboard.

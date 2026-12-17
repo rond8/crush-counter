@@ -1,9 +1,15 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 
 const DEFAULT_PURPLE_HEART = '/images/hearts/purple.png'
 
 export default function MutualMatchOverlay({ matches = [], myCrush, onClose, onAction }) {
+  useEffect(() => {
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [])
   // 1. Resolve primary match object
   const primaryMatch = matches[0] || {}
 
@@ -65,7 +71,7 @@ export default function MutualMatchOverlay({ matches = [], myCrush, onClose, onA
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md transition-opacity animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md transition-opacity animate-fadeIn overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
@@ -75,7 +81,7 @@ export default function MutualMatchOverlay({ matches = [], myCrush, onClose, onA
       </div>
 
       {/* Main Card */}
-      <div className="relative w-full max-w-sm rounded-3xl bg-slate-900 border border-purple-500/30 p-6 text-center shadow-2xl shadow-purple-900/50 space-y-5 animate-scaleUp">
+      <div className="relative w-full max-w-sm rounded-3xl bg-slate-900 border border-purple-500/30 p-6 text-center shadow-2xl shadow-purple-900/50 space-y-5 animate-scaleUp max-h-[90vh] overflow-y-auto my-auto">
         
         {/* Main Profile Avatar Ring */}
         <div className="relative mx-auto w-20 h-20 rounded-full ring-4 ring-purple-500 bg-slate-800 overflow-hidden flex items-center justify-center font-bold text-2xl text-purple-300 shadow-xl shadow-purple-500/30 animate-bounce">

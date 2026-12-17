@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const MAX_NAME_LENGTH = 55
 
@@ -7,6 +7,15 @@ export default function EditSubscriptionDetailsModal({ isOpen, onClose, onSubmit
   const [benefits, setBenefits] = useState(initialBenefits)
 
   const languageLabel = useMemo(() => 'Default - English (United States) - en-US', [])
+
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = 'hidden'
+      return () => {
+        document.body.style.overflow = ''
+      }
+    }
+  }, [isOpen])
 
   if (!isOpen) return null
 
@@ -22,8 +31,8 @@ export default function EditSubscriptionDetailsModal({ isOpen, onClose, onSubmit
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 px-4">
-      <div className="w-full max-w-[1100px] rounded-[18px] bg-white p-6 shadow-[0_24px_60px_rgba(15,23,42,0.18)] ring-1 ring-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 px-4 overflow-y-auto">
+      <div className="w-full max-w-[1100px] rounded-[18px] bg-white p-6 shadow-[0_24px_60px_rgba(15,23,42,0.18)] ring-1 ring-slate-200 max-h-[90vh] overflow-y-auto my-auto">
         <h2 className="text-[22px] font-medium tracking-[-0.03em] text-slate-800">Edit subscription details</h2>
 
         <div className="mt-5 flex items-center gap-2 text-[15px] text-slate-500">

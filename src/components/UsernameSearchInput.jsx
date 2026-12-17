@@ -6,14 +6,22 @@ import { searchUsernames } from '../lib/profile'
  * so the person can confirm they've got the right account before
  * sending a heart.
  */
-export default function UsernameSearchInput({ value, onChange, excludeUsername, autoFocus }) {
+export default function UsernameSearchInput({
+  value,
+  onChange,
+  excludeUsername,
+  autoFocus,
+  placeholder = 'username',
+  className = '',
+  inputClassName = '',
+}) {
   const [results, setResults] = useState([])
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const containerRef = useRef(null)
 
   useEffect(() => {
-    const clean = value.trim()
+    const clean = value.replace(/^@/, '').trim()
     if (!clean) {
       setResults([])
       setOpen(false)
@@ -58,13 +66,15 @@ export default function UsernameSearchInput({ value, onChange, excludeUsername, 
   }
 
   return (
-    <div className="relative" ref={containerRef}>
-      <div className="relative">
-        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-mono">@</span>
+    <div className={`relative w-full ${className}`} ref={containerRef}>
+      <div className="relative w-full">
+        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted font-bold text-sm pointer-events-none">
+          @
+        </span>
         <input
           type="text"
-          placeholder="crush_username"
-          className="input-field font-mono pl-8"
+          placeholder={placeholder}
+          className={`mf-input input-field font-semibold pl-8 w-full ${inputClassName}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => results.length > 0 && setOpen(true)}
@@ -74,27 +84,32 @@ export default function UsernameSearchInput({ value, onChange, excludeUsername, 
       </div>
 
       {open && (results.length > 0 || loading) && (
-        <div className="absolute z-10 mt-1 w-full card p-1 max-h-56 overflow-y-auto shadow-glow">
+        <div className="absolute left-0 right-0 z-50 mt-1 w-full rounded-2xl border border-midnight-border bg-midnight-surface/95 backdrop-blur-md p-1.5 max-h-52 overflow-y-auto shadow-2xl">
           {loading && results.length === 0 ? (
-            <p className="text-muted text-sm font-mono px-3 py-2">searching…</p>
+            <p className="text-muted text-xs font-semibold px-3 py-2">searching…</p>
           ) : results.length === 0 ? (
-            <p className="text-muted text-sm px-3 py-2">No matching accounts.</p>
+            <p className="text-muted text-xs px-3 py-2">No matching accounts.</p>
           ) : (
             results.map((r) => (
               <button
                 key={r.username}
                 type="button"
                 onClick={() => handleSelect(r.username)}
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-midnight text-left transition-colors"
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-heart-purple/15 text-left transition-colors"
               >
                 {r.avatar_url ? (
-                  <img src={r.avatar_url} alt="" className="w-7 h-7 rounded-full object-cover" />
+                  <img src={r.avatar_url} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
                 ) : (
-                  <span className="w-7 h-7 rounded-full bg-heart-purple/20 flex items-center justify-center text-xs font-display">
+                  <span className="w-7 h-7 rounded-full bg-heart-purple/20 text-heart-purple flex items-center justify-center text-xs font-bold shrink-0">
                     {r.username[0]?.toUpperCase()}
                   </span>
                 )}
-                <span className="font-mono text-sm text-ink">@{r.username}</span>
+                <div className="min-w-0 flex-1">
+                  <span className="block font-bold text-xs text-ink truncate">@{r.username}</span>
+                  {r.display_name && (
+                    <span className="block text-[10px] text-muted truncate">{r.display_name}</span>
+                  )}
+                </div>
               </button>
             ))
           )}

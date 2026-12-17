@@ -7,6 +7,8 @@ import {
   markAllNotificationsRead,
 } from '../lib/notifications'
 import { timeAgo } from '../lib/time'
+import HeartArtwork, { HeartSparkles } from '../components/HeartArtwork'
+import './MyFeelings.css'
 
 const TYPE_CONFIG = {
   admirer: { icon: '❤️', accent: 'ring-heart-red/40' },
@@ -14,6 +16,17 @@ const TYPE_CONFIG = {
   mention: { icon: '📣', accent: 'ring-heart-yellow/40' },
   fame_gift: { icon: '🌟', accent: 'ring-heart-yellow/40' },
   priority: { icon: '⚔️', accent: 'ring-heart-yellow/40' },
+  flag: { icon: '🚩', accent: 'ring-emerald-400/40' },
+  heart_pink: { icon: '🩷', accent: 'ring-heart-red/40' },
+  heart_red: { icon: '❤️‍🔥', accent: 'ring-heart-red/40' },
+  heart_purple: { icon: '💜', accent: 'ring-heart-purple/40' },
+  heart_messy: { icon: '💔', accent: 'ring-heart-red/40' },
+  heart_green: { icon: '💚', accent: 'ring-heart-green/40' },
+  heart_attractive: { icon: '💖', accent: 'ring-heart-purple/40' },
+  heart_golden: { icon: '💛', accent: 'ring-heart-yellow/40' },
+  heart_missyou: { icon: '🌙', accent: 'ring-cyan-300/40' },
+  heart_question: { icon: '❓', accent: 'ring-orange-300/40' },
+  heart_earthquake: { icon: '💔', accent: 'ring-heart-red/40' },
   fame_loss: { icon: '🏹', accent: 'ring-heart-red/40' },
 }
 
@@ -60,8 +73,24 @@ export default function NotificationsPage() {
   }
 
   const hasUnread = notifications.some((n) => !n.read_at)
+  const heartPopup = notifications.find((n) => !n.read_at && ['heart_messy', 'heart_attractive', 'heart_golden', 'heart_missyou', 'heart_question'].includes(n.type))
+  const popupKind = heartPopup?.type === 'heart_golden' ? 'golden' : heartPopup?.type === 'heart_attractive' ? 'attractive' : heartPopup?.type === 'heart_missyou' ? 'missyou' : heartPopup?.type === 'heart_question' ? 'question' : 'messy'
+  const senderName = heartPopup?.title?.match(/^(.+?)\s+picked you as a best friend$/i)?.[1] || heartPopup?.sender_name || 'Someone'
 
   return (
+    <>
+    {heartPopup && <div className="mf-popup-backdrop" role="presentation">
+      <section className="mf-heart-popup" role="dialog" aria-modal="true" aria-labelledby="mf-popup-title">
+        {popupKind === 'golden' && <HeartSparkles />}
+        <div className={`hw ${popupKind === 'messy' ? 'wob' : 'beat'}`}><HeartArtwork kind={popupKind} size={88} gid={`popup-${heartPopup.id}`} /></div>
+        <h2 id="mf-popup-title">{popupKind === 'golden' ? `${senderName} picked you as a best friend` : heartPopup.title}</h2>
+        <p>{popupKind === 'golden' ? 'You are their golden heart.' : heartPopup.body}</p>
+        <div className="mf-popup-actions">
+          <button type="button" className={popupKind === 'golden' ? 'mf-golden-button' : 'mf-primary-button'} onClick={() => handleClick(heartPopup)}>{popupKind === 'golden' ? 'Say thanks' : 'View heart'}</button>
+          <button type="button" className="mf-popup-later" onClick={() => handleClick(heartPopup)}>Later</button>
+        </div>
+      </section>
+    </div>}
     <div className="max-w-2xl mx-auto px-6 py-10 space-y-6">
       <section className="text-center space-y-2">
         <h1 className="font-display text-3xl md:text-4xl">🔔 Notifications</h1>
@@ -132,5 +161,6 @@ export default function NotificationsPage() {
         </div>
       )}
     </div>
+    </>
   )
 }

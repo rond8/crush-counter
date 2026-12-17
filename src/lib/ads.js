@@ -5,7 +5,8 @@ import { supabase } from '../supabaseClient'
 // Google's official TEST ad unit IDs. Always safe to serve.
 const TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/1033173712'
 const TEST_REWARDED_ID = 'ca-app-pub-3940256099942544/5224354917'
-const TEST_BANNER_ID = 'ca-app-pub-3940256099942544/6300978111'
+export const TEST_BANNER_AD_UNIT_ID = 'ca-app-pub-3940256099942544/6300978111'
+export const WHISPER_FEED_BANNER_AD_UNIT_ID = 'ca-app-pub-3066204861051598/9056730885'
 
 // Your real, live ad unit IDs.
 const REAL_INTERSTITIAL_ID = 'ca-app-pub-3066204861051598/9687269392' // App_Open_Splash (Fixed Interstitial)
@@ -28,7 +29,7 @@ function rewardedAdUnitId() {
   return adsLive ? REAL_REWARDED_ID : TEST_REWARDED_ID
 }
 function bannerAdUnitId() {
-  return adsLive ? REAL_BANNER_ID : TEST_BANNER_ID
+  return adsLive ? REAL_BANNER_ID : TEST_BANNER_AD_UNIT_ID
 }
 
 /**
@@ -109,16 +110,26 @@ export async function maybeShowLaunchAd(isPremium = false) {
 }
 
 /**
- * Reward ad logic - preloads on demand to ensure high fill-to-impression ratio.
+ * Prepare + show a rewarded video and resolve once Google reports a
+ * completed view. No server claim is made here — callers decide what the
+ * reward means (coins, a spin, reviving a pet, and so on).
+ *
+ * Pass `ssv` for server-side verification ad units. The plugin forwards it to
+ * Google, and the signed SSV callback is the only thing that can grant a
+ * Reward Diamond.
  */
-export async function watchRewardedAd(rewardType) {
+export async function showRewardedAd({ ssv } = {}) {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Ads are only available in the installed app.')
   }
 
   try {
     // Load right before showing to maximize impression chance
-    await AdMob.prepareRewardVideoAd({ adId: rewardedAdUnitId(), isTesting: !adsLive })
+    await AdMob.prepareRewardVideoAd({
+      adId: rewardedAdUnitId(),
+      isTesting: !adsLive,
+      ...(ssv ? { ssv } : {}),
+    })
   } catch (err) {
     if (err.message?.includes('JavascriptEngine')) {
       throw new Error('Ad system failed (JS Engine error). Please update "Android System WebView" in the Play Store.')
@@ -139,6 +150,27 @@ export async function watchRewardedAd(rewardType) {
   if (!rewardItem || typeof rewardItem.amount !== 'number') {
     throw new Error('Ad was not completed — no reward given.')
   }
+
+  return rewardItem
+}
+
+/**
+ * Show a rewarded video configured for AdMob SSV. The client-side reward
+ * callback is intentionally ignored for Reward Diamonds: Google's signed
+ * server callback is what credits the wallet.
+ */
+export async function showSsvRewardedAd({ userId, customData }) {
+  if (!userId || !customData) {
+    throw new Error('A signed-in user is required for this reward.')
+  }
+  return showRewardedAd({ ssv: { userId, customData } })
+}
+
+/**
+ * Reward ad logic - preloads on demand to ensure high fill-to-impression ratio.
+ */
+export async function watchRewardedAd(rewardType) {
+  await showRewardedAd()
 
   const { data, error } = await supabase.rpc('claim_ad_reward', { p_reward_type: rewardType })
   if (error) throw error

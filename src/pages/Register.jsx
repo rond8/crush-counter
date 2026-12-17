@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
+import { useTranslation } from '../lib/useTranslation'
 import { PENDING_REFERRAL_STORAGE_KEY } from '../lib/missions'
 import { calculateAge } from '../lib/age'
 
 export default function Register() {
   const { signUp } = useAuth()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const refCode = searchParams.get('ref')
@@ -93,8 +95,8 @@ export default function Register() {
     <div className="min-h-[80vh] flex items-center justify-center px-6 py-10">
       <div className="w-full max-w-sm card p-8 text-center border-midnight-border shadow-xl">
         <div className="mb-6">
-          <h1 className="font-display text-3xl font-black text-ink italic">Join the Club</h1>
-          <p className="text-muted text-sm mt-2">Anonymous hearts. Real matches.</p>
+          <h1 className="font-display text-3xl font-black text-ink italic">{t('auth.joinClub')}</h1>
+          <p className="text-muted text-sm mt-2">{t('auth.joinSubtitle')}</p>
         </div>
 
         {error && (
@@ -107,7 +109,7 @@ export default function Register() {
         <form onSubmit={handleEmailSignUp} className="space-y-4 text-left">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">Username</label>
+              <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">{t('auth.username')}</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-xs font-bold">@</span>
                 <input
@@ -121,7 +123,7 @@ export default function Register() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">Birthday</label>
+              <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">{t('auth.birthday')}</label>
               <input
                 type="date"
                 required
@@ -133,7 +135,7 @@ export default function Register() {
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">Email Address</label>
+            <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">{t('auth.emailAddress')}</label>
             <input
               type="email"
               required
@@ -145,7 +147,7 @@ export default function Register() {
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">Password</label>
+            <label className="block text-[10px] font-black uppercase tracking-widest text-muted ml-1">{t('auth.password')}</label>
             <input
               type="password"
               required
@@ -161,13 +163,13 @@ export default function Register() {
             disabled={loading}
             className="btn-primary w-full py-3.5 font-black uppercase tracking-widest text-xs shadow-glow-purple"
           >
-            {loading ? 'Creating account...' : 'Create Account'}
+            {loading ? t('auth.creatingAccount') : t('auth.createAccountBtn')}
           </button>
         </form>
 
         <div className="my-6 flex items-center gap-3">
           <div className="h-[1px] flex-1 bg-midnight-border/50"></div>
-          <span className="text-[10px] font-bold text-muted uppercase tracking-widest">or</span>
+          <span className="text-[10px] font-bold text-muted uppercase tracking-widest">{t('common.or')}</span>
           <div className="h-[1px] flex-1 bg-midnight-border/50"></div>
         </div>
 
@@ -195,17 +197,17 @@ export default function Register() {
               d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
             />
           </svg>
-          <span className="text-sm font-bold">Sign up with Google</span>
+          <span className="text-sm font-bold">{t('auth.signUpWithGoogle')}</span>
         </button>
 
         <p className="text-[10px] text-muted mt-6 font-medium leading-relaxed">
-          By signing up, you confirm you are <span className="text-ink font-bold">18+</span> and agree to our <a href="/privacy" className="underline">Terms</a>.
+          {t('auth.termsPrefix')} <span className="text-ink font-bold">18+</span> {t('auth.termsAnd')} <Link to="/terms" className="underline">{t('auth.terms')}</Link>.
         </p>
 
         <p className="text-center text-sm text-muted mt-6 font-medium">
-          Already a member?{' '}
+          {t('auth.alreadyMember')}{' '}
           <Link to="/login" className="text-heart-purple font-bold hover:underline">
-            Sign in
+            {t('common.signIn')}
           </Link>
         </p>
       </div>

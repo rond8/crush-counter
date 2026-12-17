@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { timeAgo } from '../lib/time'
 import { postAnnouncement, sendPersonalNotification } from '../lib/notifications'
 import UsernameSearchInput from '../components/UsernameSearchInput'
+import { EventContent } from './Event'
 
 export default function Announcements() {
   const { profile } = useAuth()
@@ -109,10 +110,10 @@ export default function Announcements() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-6 py-10 space-y-8">
+    <div className="max-w-4xl mx-auto px-6 py-10 pb-32 space-y-8">
       <section className="text-center space-y-2">
-        <h1 className="font-display text-3xl md:text-4xl">📣 Announcements</h1>
-        <p className="text-muted text-sm">Updates from the team.</p>
+        <h1 className="font-display text-3xl md:text-4xl">Announcements &amp; Events</h1>
+        <p className="text-muted text-sm">Updates and current events from the team.</p>
       </section>
 
       {isAdmin && (
@@ -261,6 +262,11 @@ export default function Announcements() {
           ))}
         </div>
       )}
+
+      <section className="space-y-4" aria-labelledby="events-title">
+        <div><p className="text-xs font-black uppercase tracking-[.2em] text-heart-purple">Happening now</p><h2 id="events-title" className="mt-1 font-display text-2xl font-black text-ink">Events</h2></div>
+        <EventContent />
+      </section>
     </div>
   )
 }

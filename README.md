@@ -1,5 +1,9 @@
 # Crush Counter 💌
 
+<p align="center">
+  <img src="resources/icon.png" width="120" alt="Crush Counter logo" />
+</p>
+
 Send an anonymous heart to someone's username. Depending on what happens next, you'll
 see one of four heart colors:
 

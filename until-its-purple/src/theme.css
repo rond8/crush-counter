@@ -1,0 +1,246 @@
+/* ============================================================
+   UNTIL IT'S PURPLE — shared art direction
+   Palette is borrowed from Crush Counter:
+   midnight #0B0514 · ink #F4E9FF · purple #B57BFF
+   ============================================================ */
+
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../fonts/fraunces-600.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../fonts/fraunces-900.ttf') format('truetype');
+  font-weight: 900;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../fonts/fraunces-italic-700.ttf') format('truetype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Jakarta';
+  src: url('../fonts/jakarta-600.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Jakarta';
+  src: url('../fonts/jakarta-800.ttf') format('truetype');
+  font-weight: 800;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --ink: #f4e9ff;
+  --muted: #b6a2ce;
+  --purple: #b57bff;
+  --pink: #ffa3da;
+  --deep: #7e44e4;
+  --bg: #0b0514;
+  --panel: #120821;
+  --green: #5fd68a;
+  --red: #ff5c7a;
+  --yellow: #ffcb57;
+  --pending: #8d7fa3;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Jakarta', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+
+body { overflow: hidden; }
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 760px at 50% 44%, rgba(126, 68, 228, 0.34), transparent 68%),
+    radial-gradient(620px 520px at 12% 82%, rgba(255, 163, 218, 0.11), transparent 70%),
+    radial-gradient(720px 620px at 90% 18%, rgba(181, 123, 255, 0.13), transparent 72%),
+    linear-gradient(180deg, #0a0412 0%, #120722 48%, #0b0514 100%);
+}
+
+/* ---- texture ------------------------------------------------ */
+
+.halftone {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(244, 233, 255, 0.32) 1.1px, transparent 1.2px);
+  background-size: 14px 14px;
+  opacity: 0.2;
+  -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 46%, transparent 26%, #000 100%);
+  mask-image: radial-gradient(ellipse 78% 72% at 50% 46%, transparent 26%, #000 100%);
+}
+
+.grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.86' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='280' height='280' filter='url(%23n)' opacity='0.7'/%3E%3C/svg%3E");
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 92% 80% at 50% 46%, transparent 58%, rgba(4, 1, 9, 0.78) 100%);
+}
+
+.art {
+  position: absolute;
+  display: block;
+  left: 0;
+  pointer-events: none;
+}
+
+/* ---- type --------------------------------------------------- */
+
+.eyebrow {
+  font-family: 'Jakarta', sans-serif;
+  font-weight: 800;
+  font-size: 21px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.title {
+  margin: 0;
+  font-family: 'Fraunces', serif;
+  font-weight: 900;
+  line-height: 0.94;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.title .until {
+  display: block;
+  font-weight: 600;
+  font-size: 84px;
+  letter-spacing: 0.24em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #efe2ff;
+}
+
+.title .until em {
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--purple);
+}
+
+.title .purple-word {
+  display: block;
+  margin-top: 18px;
+  font-size: 202px;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 0.86;
+  background: linear-gradient(178deg, #fff2ff 0%, #ddb9ff 32%, #b57bff 62%, #7e44e4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 10px 40px rgba(126, 68, 228, 0.45));
+}
+
+.tagline {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #cbb8e2;
+}
+
+.genre {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #a98fc9;
+}
+
+.genre i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--purple);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 20px;
+  border: 1px solid rgba(181, 123, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(24, 11, 42, 0.55);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #d9c7f2;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--purple);
+  box-shadow: 0 0 14px var(--purple);
+}
+
+/* ---- hearts ------------------------------------------------- */
+
+.h { display: inline-block; vertical-align: middle; }
+
+.h-purple { color: var(--purple); }
+.h-green { color: var(--green); }
+.h-red { color: var(--red); }
+.h-yellow { color: var(--yellow); }
+.h-pending { color: var(--pending); }
+
+.card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    radial-gradient(760px 640px at 50% 30%, rgba(126, 68, 228, 0.28), transparent 68%),
+    linear-gradient(180deg, #0c0517 0%, #130824 55%, #0a0412 100%);
+}
+
+.frame {
+  position: absolute;
+  inset: 34px;
+  border: 1px solid rgba(181, 123, 255, 0.26);
+  border-radius: 6px;
+  pointer-events: none;
+}

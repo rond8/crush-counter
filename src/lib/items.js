@@ -57,6 +57,11 @@ export const ITEM_INFO = {
     name: 'Handshake Offer',
     tagline: 'Send to your crush — if they accept, you BOTH gain +3 fame!',
   },
+  punching_gloves: {
+    icon: '/images/punching_gloves_icon.png',
+    name: 'Punching Gloves',
+    tagline: '10-second punch session on a profile. Each punch deals -0.5 fame.',
+  },
   pettreat: {
     icon: `${SUPABASE_STORAGE_URL}/pettreat.png`,
     name: 'Pet Treat',

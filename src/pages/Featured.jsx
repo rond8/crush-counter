@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getLeaderboard, getTotalUserCount, getMyLeaderboardRank } from '../lib/leaderboard'
+import FlagBadge from '../components/FlagBadge'
 
 const RANK_MEDALS = ['🥇', '🥈', '🥉']
 const MIN_USERS = 25
@@ -69,8 +70,9 @@ export default function Featured() {
                 {ordinal(myRank.rank)} of {myRank.total_users} profiles
               </p>
             </div>
-            <span className="text-sm font-bold text-heart-yellow whitespace-nowrap bg-heart-yellow/5 px-2 py-1 rounded-lg border border-heart-yellow/20">
+            <span className="text-sm font-bold text-heart-yellow whitespace-nowrap bg-heart-yellow/5 px-2 py-1 rounded-lg border border-heart-yellow/20 inline-flex items-center gap-1.5">
               🌟 {myRank.fame ?? 0}
+              <FlagBadge score={profile?.flag_score ?? 50} color={profile?.flag_color} size="sm" />
             </span>
           </div>
           {!myRank.opted_in ? (
@@ -141,8 +143,9 @@ export default function Featured() {
                   )}
                 </div>
 
-                <span className="text-sm font-bold text-heart-yellow whitespace-nowrap bg-heart-yellow/5 px-2 py-1 rounded-lg border border-heart-yellow/20 shrink-0">
+                <span className="text-sm font-bold text-heart-yellow whitespace-nowrap bg-heart-yellow/5 px-2 py-1 rounded-lg border border-heart-yellow/20 shrink-0 inline-flex items-center gap-1.5">
                   🌟 {p.fame}
+                  <FlagBadge score={p.flag_score ?? 50} color={p.flag_color} size="sm" />
                 </span>
               </Link>
             )

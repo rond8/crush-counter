@@ -1,0 +1,52 @@
+.block-blast-board {
+  border-color: var(--color-midnight-border);
+  background:
+    radial-gradient(110% 100% at 50% 0%, color-mix(in srgb, var(--color-heart-purple) 11%, transparent), transparent 72%),
+    color-mix(in srgb, var(--color-midnight) 72%, transparent);
+}
+
+.block-blast-cell {
+  border-color: var(--color-midnight-border);
+  background: var(--color-midnight-surface);
+}
+
+.block-blast-cell.is-filled {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.block-blast-cell.is-valid {
+  border-color: var(--color-heart-green);
+  background: color-mix(in srgb, var(--color-heart-green) 26%, var(--color-midnight-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-heart-green) 52%, transparent);
+}
+
+.block-blast-cell.is-invalid {
+  border-color: var(--color-heart-red);
+  background: color-mix(in srgb, var(--color-heart-red) 19%, var(--color-midnight-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-heart-red) 45%, transparent);
+}
+
+.block-blast-piece {
+  border-color: var(--color-midnight-border);
+  background: color-mix(in srgb, var(--color-midnight) 68%, transparent);
+}
+
+.block-blast-piece:hover {
+  border-color: color-mix(in srgb, var(--color-heart-purple) 42%, var(--color-midnight-border));
+}
+
+.block-blast-piece.is-selected {
+  border-color: color-mix(in srgb, var(--color-heart-purple) 68%, var(--color-midnight-border));
+  background: color-mix(in srgb, var(--color-heart-purple) 14%, var(--color-midnight));
+}
+
+.block-blast-stat {
+  border-color: var(--color-midnight-border);
+  background: color-mix(in srgb, var(--color-midnight) 62%, transparent);
+}
+
+.block-blast-over {
+  border-color: color-mix(in srgb, var(--color-heart-red) 25%, var(--color-midnight-border));
+  background: color-mix(in srgb, var(--color-heart-red) 8%, var(--color-midnight-surface));
+}

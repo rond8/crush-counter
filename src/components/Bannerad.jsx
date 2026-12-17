@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Capacitor } from '@capacitor/core'
+import { useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { showBanner, removeBanner } from '../lib/ads'
 
@@ -13,9 +14,17 @@ import { showBanner, removeBanner } from '../lib/ads'
  */
 export default function BannerAd() {
   const { profile } = useAuth()
+  const { pathname } = useLocation()
   const isPremium = (profile?.fame ?? 0) >= 5000 || Boolean(profile?.premium_unlocked)
+  const isWhisperFeed = pathname === '/thoughts'
 
   useEffect(() => {
+    if (isWhisperFeed) {
+      if (Capacitor.isNativePlatform()) removeBanner()
+      document.documentElement.style.setProperty('--banner-height', '0px')
+      return
+    }
+
     if (!Capacitor.isNativePlatform() || isPremium) {
       document.documentElement.style.setProperty('--banner-height', '0px')
       return
@@ -31,7 +40,7 @@ export default function BannerAd() {
       removeBanner()
       document.documentElement.style.setProperty('--banner-height', '0px')
     }
-  }, [isPremium])
+  }, [isPremium, isWhisperFeed])
 
   return null
 }

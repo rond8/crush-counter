@@ -15,6 +15,11 @@ export default function SubscriptionModal({ isOpen, onClose, onSubmit }) {
       setProductId('subscribe')
       setName('premium account')
       setShowProductError(false)
+    } else {
+      document.body.style.overflow = 'hidden'
+      return () => {
+        document.body.style.overflow = ''
+      }
     }
   }, [isOpen])
 
@@ -44,8 +49,8 @@ export default function SubscriptionModal({ isOpen, onClose, onSubmit }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4">
-      <div className="w-full max-w-[980px] rounded-[18px] bg-white p-6 shadow-[0_30px_60px_rgba(15,23,42,0.18)] ring-1 ring-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 overflow-y-auto">
+      <div className="w-full max-w-[980px] rounded-[18px] bg-white p-6 shadow-[0_30px_60px_rgba(15,23,42,0.18)] ring-1 ring-slate-200 max-h-[90vh] overflow-y-auto my-auto">
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-[22px] font-medium tracking-[-0.03em] text-slate-800">Create subscription</h2>
           <button

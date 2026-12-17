@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { getMyMissions, claimMission, getMyReferralStats } from '../lib/missions'
-import { getInviteLink } from '../lib/invite'
+import { getMyMissions, claimMission } from '../lib/missions'
 import EngagementProgress from '../components/EngagementProgress'
 import { recordEngagementEvent } from '../lib/gamification'
 
@@ -13,20 +12,11 @@ export default function Missions() {
   const [error, setError] = useState('')
   const [claimingKey, setClaimingKey] = useState(null)
   const [claimSuccess, setClaimSuccess] = useState('')
-
-  const [referralStats, setReferralStats] = useState({ invited_count: 0 })
-  const [copied, setCopied] = useState(false)
   const [engagementVersion, setEngagementVersion] = useState(0)
 
-  const inviteLink = getInviteLink(profile?.username)
-
   const refresh = useCallback(async () => {
-    const [m, r] = await Promise.all([
-      getMyMissions().catch(() => []),
-      getMyReferralStats().catch(() => ({ invited_count: 0 })),
-    ])
+    const m = await getMyMissions().catch(() => [])
     setMissions(m || [])
-    setReferralStats(r || { invited_count: 0 })
   }, [])
 
   useEffect(() => {
@@ -59,32 +49,6 @@ export default function Missions() {
     }
   }
 
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteLink)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setError('Could not copy the link — tap and hold to copy manually.')
-    }
-  }
-
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'Join me on Crush Counter',
-          text: 'Send me an anonymous heart on Crush Counter 💜',
-          url: inviteLink,
-        })
-      } catch {
-        // Share sheet dismissed by user
-      }
-    } else {
-      handleCopyLink()
-    }
-  }
-
   const dailyMissions = missions.filter((m) => m.period === 'daily' && !m.mission_key.includes('spin'))
   const weeklyMissions = missions.filter((m) => m.period === 'weekly' && !m.mission_key.includes('spin'))
 
@@ -111,47 +75,6 @@ export default function Missions() {
           {claimSuccess}
         </div>
       )}
-
-      {/* Invite Friends Section */}
-      <section className="card p-6 border border-white/10 bg-gradient-to-br from-white/[0.04] to-transparent rounded-2xl space-y-4 shadow-xl">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">💌</span>
-            <h2 className="font-display text-lg font-bold text-ink">Invite Friends</h2>
-          </div>
-          <span className="text-xs px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-muted font-medium">
-            {referralStats.invited_count} invited
-          </span>
-        </div>
-
-        <p className="text-xs sm:text-sm text-muted leading-relaxed">
-          Share your custom referral link. You both receive <strong className="text-amber-400 font-semibold">+10 🪙</strong> as soon as they sign up!
-        </p>
-
-        <div className="flex gap-2">
-          <input
-            readOnly
-            value={inviteLink || ''}
-            onFocus={(e) => e.target.select()}
-            className="input-field font-mono text-xs flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-ink focus:outline-none"
-          />
-          <button
-            onClick={handleCopyLink}
-            className={`btn-ghost !px-4 text-xs font-semibold rounded-xl border border-white/10 transition-colors whitespace-nowrap ${
-              copied ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : 'hover:bg-white/5'
-            }`}
-          >
-            {copied ? 'Copied ✓' : 'Copy'}
-          </button>
-        </div>
-
-        <button
-          onClick={handleShare}
-          className="btn-primary w-full !py-2.5 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 shadow-md hover:scale-[1.01] transition-transform"
-        >
-          <span>📤</span> Share Invite Link
-        </button>
-      </section>
 
       <EngagementProgress userId={profile?.id} refreshToken={engagementVersion} />
 

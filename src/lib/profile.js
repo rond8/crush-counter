@@ -3,6 +3,14 @@ import { normalizeImageUrl } from './utils'
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
+const IMAGE_EXTENSIONS = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
+}
+
 /**
  * Purchase permanent premium access with coins (one-time). Reaching
  * 5000 fame unlocks it for free too — this is only needed otherwise.
@@ -105,16 +113,76 @@ export async function updateProfile(userId, fields) {
  * the user's own folder, and return its public URL.
  */
 export async function uploadAvatar(userId, file) {
-  const ext = file.name.split('.').pop() || 'jpg'
-  const path = `${userId}/${Date.now()}.${ext}`
+  const ext = IMAGE_EXTENSIONS[file.type] || 'jpg'
+  const path = `${userId}/profile.${ext}`
 
   const { error: uploadError } = await supabase.storage
     .from('avatars')
-    .upload(path, file, { upsert: true, cacheControl: '3600' })
+    .upload(path, file, {
+      upsert: true,
+      cacheControl: '0',
+      contentType: file.type || undefined,
+    })
   if (uploadError) throw uploadError
 
   const { data } = supabase.storage.from('avatars').getPublicUrl(path)
   return normalizeImageUrl(data.publicUrl)
+}
+
+/**
+ * Upload a profile cover to the same public bucket, under the user's own
+ * folder. Stored under a different filename so it can never overwrite the
+ * profile picture.
+ */
+export async function uploadCover(userId, file) {
+  const ext = IMAGE_EXTENSIONS[file.type] || 'jpg'
+  const path = `${userId}/cover.${ext}`
+
+  const { error: uploadError } = await supabase.storage
+    .from('avatars')
+    .upload(path, file, {
+      upsert: true,
+      cacheControl: '0',
+      contentType: file.type || undefined,
+    })
+  if (uploadError) throw uploadError
+
+  const { data } = supabase.storage.from('avatars').getPublicUrl(path)
+  return normalizeImageUrl(data.publicUrl)
+}
+
+/**
+ * Persist the chosen cover mode. Kept separate from updateProfile so a
+ * project that has not run the cover migration fails loudly instead of
+ * silently dropping the new columns.
+ */
+export async function updateProfileCover(userId, { url = null, type = null }) {
+  const { error } = await supabase
+    .from('profiles')
+    .update({ cover_url: url, cover_type: type })
+    .eq('id', userId)
+
+  if (error) {
+    if (missingProfileColumn(error)) {
+      throw new Error('Profile covers are not enabled yet. Run the latest database migration.')
+    }
+    throw error
+  }
+}
+
+/** Copy a sign-in provider's temporary avatar into our permanent public bucket. */
+export async function importProviderAvatar(userId, sourceUrl) {
+  if (!sourceUrl || !/^https?:\/\//i.test(sourceUrl)) return null
+
+  const response = await fetch(sourceUrl)
+  if (!response.ok) throw new Error('Could not download your sign-in profile picture.')
+
+  const blob = await response.blob()
+  if (!blob.type.startsWith('image/')) throw new Error('Your sign-in profile picture is not a supported image.')
+  if (blob.size > 8 * 1024 * 1024) throw new Error('Your sign-in profile picture is too large to save.')
+
+  const extension = blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg'
+  return uploadAvatar(userId, new File([blob], `provider-avatar.${extension}`, { type: blob.type }))
 }
 
 /**

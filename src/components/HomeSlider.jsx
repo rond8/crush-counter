@@ -5,7 +5,7 @@ import { watchRewardedAd } from '../lib/ads'
 import { useAuth } from '../context/AuthContext'
 
 export default function HomeSlider() {
-  const { profile, refreshProfile } = useAuth()
+  const { refreshProfile } = useAuth()
   const [slides, setSlides] = useState([])
   const [currentIndex, setCurrentIndex] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -41,7 +41,7 @@ export default function HomeSlider() {
 
   const handleAction = async (action) => {
     if (action === 'rewarded_ad') {
-      setAdRewardChoice('coins') // Default or show a small selection
+      setAdRewardChoice('coins')
       return
     }
   }
@@ -63,107 +63,141 @@ export default function HomeSlider() {
 
   if (loading) {
     return (
-      <div className="w-full aspect-[21/9] bg-midnight-surface animate-pulse rounded-3xl mb-8" />
+      <div className="home-slider home-slider--loading" aria-hidden="true">
+        <span className="home-slider-skeleton" />
+      </div>
     )
   }
 
   if (slides.length === 0) return null
 
-  return (
-    <div className="relative w-full overflow-hidden rounded-3xl mb-8 group bg-midnight-surface border border-midnight-border shadow-2xl">
-      <div
-        className="flex transition-transform duration-700 ease-in-out"
-        style={{ transform: `translateX(-${currentIndex * 100}%)` }}
-      >
-        {slides.map((slide) => (
-          <div key={slide.id} className="w-full flex-shrink-0 relative aspect-[21/9]">
-            {slide.image_url && (
-              <img
-                src={slide.image_url}
-                alt={slide.title}
-                className="absolute inset-0 w-full h-full object-cover opacity-60"
-              />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-midnight via-midnight/40 to-transparent p-6 flex flex-col justify-end">
-              <h2 className="text-2xl font-display font-black text-ink italic leading-tight">
-                {slide.title}
-              </h2>
-              {slide.description && (
-                <p className="text-muted text-sm mt-1 line-clamp-2 max-w-[80%]">
-                  {slide.description}
-                </p>
-              )}
+  const goToSlide = (index) => {
+    setAdRewardChoice(null)
+    setCurrentIndex(index)
+  }
 
-              {adRewardChoice && slide.button_link === 'action:rewarded_ad' ? (
-                <div className="mt-4 flex gap-2">
-                  <button
-                    onClick={() => handleWatchAd('coins')}
-                    disabled={watchingAd}
-                    className="btn-primary py-2 px-4 text-[10px] font-black italic uppercase tracking-widest inline-block"
-                  >
-                    {watchingAd ? '...' : '🪙 +5 Coins'}
-                  </button>
-                  <button
-                    onClick={() => handleWatchAd('spin')}
-                    disabled={watchingAd}
-                    className="btn-primary py-2 px-4 text-[10px] font-black italic uppercase tracking-widest inline-block"
-                  >
-                    {watchingAd ? '...' : '🎡 Free Spin'}
-                  </button>
-                  <button
-                    onClick={() => setAdRewardChoice(null)}
-                    disabled={watchingAd}
-                    className="btn-ghost py-2 px-3 text-[10px] font-bold uppercase tracking-widest"
-                  >
-                    X
-                  </button>
-                </div>
-              ) : slide.button_text && slide.button_link && (
-                <div className="mt-4">
-                  {slide.button_link.startsWith('http') ? (
-                    <a
-                      href={slide.button_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-primary py-2 px-6 text-xs font-black italic uppercase tracking-widest inline-block"
-                    >
-                      {slide.button_text}
-                    </a>
-                  ) : slide.button_link.startsWith('action:') ? (
-                    <button
-                      onClick={() => handleAction(slide.button_link.replace('action:', ''))}
-                      className="btn-primary py-2 px-6 text-xs font-black italic uppercase tracking-widest inline-block"
-                    >
-                      {slide.button_text}
-                    </button>
+  return (
+    <section className="home-spotlight">
+      <div className="home-slider">
+        <div className="home-slider-viewport">
+          <div
+            className="home-slider-track"
+            style={{ transform: `translateX(-${currentIndex * 100}%)` }}
+          >
+            {slides.map((slide) => (
+              <article className="home-slide" key={slide.id}>
+                {slide.image_url && (
+                  <img
+                    src={slide.image_url}
+                    alt={slide.title || ''}
+                    className="home-slide-image"
+                  />
+                )}
+
+                <div className="home-slide-scrim" />
+
+                <div className="home-slide-content">
+                  <span className="home-slide-rule" aria-hidden="true" />
+
+                  <h2>{slide.title}</h2>
+
+                  {slide.description && <p>{slide.description}</p>}
+
+                  {adRewardChoice && slide.button_link === 'action:rewarded_ad' ? (
+                    <div className="home-slide-ad">
+                      <button
+                        type="button"
+                        onClick={() => handleWatchAd('coins')}
+                        disabled={watchingAd}
+                        className="home-slide-btn"
+                      >
+                        {watchingAd ? '...' : '🪙 +5 Coins'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleWatchAd('spin')}
+                        disabled={watchingAd}
+                        className="home-slide-btn"
+                      >
+                        {watchingAd ? '...' : '🎡 Free Spin'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAdRewardChoice(null)}
+                        disabled={watchingAd}
+                        className="home-slide-btn home-slide-btn--ghost"
+                        aria-label="Cancel reward choice"
+                      >
+                        ×
+                      </button>
+                    </div>
                   ) : (
-                    <Link
-                      to={slide.button_link}
-                      className="btn-primary py-2 px-6 text-xs font-black italic uppercase tracking-widest inline-block"
-                    >
-                      {slide.button_text}
-                    </Link>
+                    slide.button_text &&
+                    slide.button_link && (
+                      <div className="home-slide-actions">
+                        {slide.button_link.startsWith('http') ? (
+                          <a
+                            href={slide.button_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="home-slide-btn"
+                          >
+                            {slide.button_text}
+                          </a>
+                        ) : slide.button_link.startsWith('action:') ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAction(slide.button_link.replace('action:', ''))}
+                            className="home-slide-btn"
+                          >
+                            {slide.button_text}
+                          </button>
+                        ) : (
+                          <Link to={slide.button_link} className="home-slide-btn">
+                            {slide.button_text}
+                          </Link>
+                        )}
+                      </div>
+                    )
                   )}
                 </div>
-              )}
-            </div>
+              </article>
+            ))}
           </div>
-        ))}
-      </div>
-
-      {slides.length > 1 && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
-          {slides.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setCurrentIndex(i)}
-              className={`w-1.5 h-1.5 rounded-full transition-all ${
-                i === currentIndex ? 'bg-heart-purple w-4' : 'bg-white/30 hover:bg-white/50'
-              }`}
-            />
-          ))}
         </div>
-      )}
-    </div>
+
+        <div className="home-slider-bar">
+          {slides.length > 1 ? (
+            <div className="home-slider-dots" role="group" aria-label="Slides">
+              {slides.map((slide, index) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={() => goToSlide(index)}
+                  className={`home-slider-dot${index === currentIndex ? ' is-active' : ''}`}
+                  aria-label={`Show slide ${index + 1}`}
+                  aria-current={index === currentIndex ? 'true' : undefined}
+                />
+              ))}
+            </div>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+
+          <span className="home-slider-count" aria-hidden="true">
+            <b>{String(currentIndex + 1).padStart(2, '0')}</b> / {String(slides.length).padStart(2, '0')}
+          </span>
+        </div>
+
+        {slides.length > 1 && (
+          <div className="home-slider-progress" aria-hidden="true">
+            <span
+              key={currentIndex}
+              style={{ animationPlayState: adRewardChoice ? 'paused' : 'running' }}
+            />
+          </div>
+        )}
+      </div>
+    </section>
   )
 }

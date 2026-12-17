@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Until It's Purple — launch kit</title>
+<style>
+  @font-face { font-family:'Fraunces'; src:url('fonts/fraunces-900.ttf') format('truetype'); font-weight:900; font-display:swap; }
+  @font-face { font-family:'Fraunces'; src:url('fonts/fraunces-600.ttf') format('truetype'); font-weight:600; font-display:swap; }
+  @font-face { font-family:'Fraunces'; src:url('fonts/fraunces-italic-700.ttf') format('truetype'); font-weight:700; font-style:italic; font-display:swap; }
+  @font-face { font-family:'Jakarta'; src:url('fonts/jakarta-600.ttf') format('truetype'); font-weight:600; font-display:swap; }
+  @font-face { font-family:'Jakarta'; src:url('fonts/jakarta-800.ttf') format('truetype'); font-weight:800; font-display:swap; }
+
+  :root {
+    --ink:#f4e9ff; --muted:#b6a2ce; --purple:#b57bff; --deep:#7e44e4;
+    --bg:#0b0514; --panel:#120821; --line:rgba(181,123,255,.2);
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body {
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:'Jakarta',sans-serif;
+    background-image:
+      radial-gradient(900px 700px at 78% -8%, rgba(126,68,228,.28), transparent 65%),
+      radial-gradient(700px 600px at 12% 32%, rgba(255,163,218,.08), transparent 70%);
+    background-repeat:no-repeat;
+  }
+  .wrap { max-width:1320px; margin:0 auto; padding:56px 40px 100px; }
+  a { color:inherit; }
+
+  nav {
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:12px; font-weight:800; letter-spacing:.22em; text-transform:uppercase;
+    color:#9b84b8; padding-bottom:26px; border-bottom:1px solid var(--line);
+  }
+  nav .links { display:flex; gap:26px; }
+  nav a { text-decoration:none; transition:color .2s; }
+  nav a:hover { color:var(--ink); }
+
+  .hero {
+    display:grid; grid-template-columns:1.15fr .85fr; gap:56px;
+    align-items:center; padding:64px 0 40px;
+  }
+  .badge {
+    display:inline-flex; align-items:center; gap:9px;
+    font-size:11px; font-weight:800; letter-spacing:.24em; text-transform:uppercase;
+    color:#e6d6fb; border:1px solid rgba(181,123,255,.42);
+    background:rgba(126,68,228,.16); border-radius:999px; padding:9px 15px;
+  }
+  .badge i { width:7px; height:7px; border-radius:50%; background:var(--purple); box-shadow:0 0 10px var(--purple); }
+  h1 {
+    font-family:'Fraunces',serif; font-weight:900; font-size:clamp(58px,7.4vw,108px);
+    line-height:.9; letter-spacing:-.03em; margin:22px 0 0;
+  }
+  h1 .grad {
+    background:linear-gradient(178deg,#fff2ff 0%,#ddb9ff 34%,#b57bff 65%,#7e44e4 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 8px 26px rgba(126,68,228,.35));
+  }
+  .lede { color:var(--muted); font-size:17px; line-height:1.65; max-width:540px; margin:26px 0 0; }
+  .lede b { color:var(--ink); font-weight:600; }
+  .hero-art { position:relative; display:flex; justify-content:center; }
+  .hero-art::before {
+    content:""; position:absolute; inset:12% 8%; border-radius:50%;
+    background:rgba(126,68,228,.35); filter:blur(70px);
+  }
+  .hero-art img {
+    position:relative; width:100%; max-width:340px; border-radius:14px;
+    border:1px solid rgba(181,123,255,.3); box-shadow:0 30px 80px rgba(0,0,0,.55);
+  }
+
+  .strip {
+    display:flex; gap:12px; flex-wrap:wrap; margin-top:36px;
+  }
+  .pill {
+    display:inline-flex; align-items:center; gap:9px;
+    font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase;
+    color:#bca4d9; background:rgba(255,255,255,.03);
+    border:1px solid rgba(255,255,255,.08); border-radius:999px; padding:10px 14px;
+  }
+  .pill svg { width:16px; height:16px; }
+
+  section { margin-top:84px; }
+  .sec-head { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; margin-bottom:26px; }
+  h2 { font-family:'Fraunces',serif; font-size:36px; font-weight:600; margin:0; letter-spacing:-.01em; }
+  h2 span { color:var(--purple); font-style:italic; }
+  .sec-head p { margin:0; color:#8f79ad; font-size:13px; font-weight:600; letter-spacing:.08em; }
+
+  .covers { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+  .asset {
+    background:linear-gradient(180deg, rgba(24,11,42,.9), rgba(13,6,24,.9));
+    border:1px solid var(--line); border-radius:16px; padding:16px;
+  }
+  .asset img { display:block; width:100%; height:auto; border-radius:9px; border:1px solid rgba(255,255,255,.06); }
+  .asset .meta {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:14px 4px 2px; font-size:11px; font-weight:800;
+    letter-spacing:.16em; text-transform:uppercase; color:#8f79ad;
+  }
+  .asset .meta b { color:#d9c7f2; font-weight:800; letter-spacing:.06em; text-transform:none; font-size:13px; }
+  .covers .asset img { max-height:560px; object-fit:contain; background:#080310; }
+
+  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+  .cards .asset { padding:12px; }
+  .cards .asset img { border-radius:7px; }
+
+  .copy-grid { display:grid; grid-template-columns:1.1fr .9fr; gap:28px; }
+  .panel {
+    background:linear-gradient(180deg, rgba(24,11,42,.9), rgba(13,6,24,.92));
+    border:1px solid var(--line); border-radius:16px; padding:30px 32px;
+  }
+  .panel .kicker { font-size:11px; font-weight:800; letter-spacing:.24em; text-transform:uppercase; color:var(--purple); }
+  .panel h3 { font-family:'Fraunces',serif; font-size:27px; font-weight:600; margin:12px 0 10px; }
+  .panel p { color:var(--muted); font-size:14px; line-height:1.65; margin:0 0 18px; }
+  .panel ul { margin:0; padding:0 0 0 18px; color:#c7b4e0; font-size:14px; line-height:1.9; }
+  .panel li b { color:var(--ink); font-weight:600; }
+  .panel .cta {
+    display:inline-flex; align-items:center; gap:10px; text-decoration:none;
+    margin-top:22px; font-size:12px; font-weight:800; letter-spacing:.18em;
+    text-transform:uppercase; color:#efe2ff; border:1px solid rgba(181,123,255,.45);
+    background:rgba(126,68,228,.2); border-radius:999px; padding:13px 18px;
+    transition:background .2s, transform .2s;
+  }
+  .panel .cta:hover { background:rgba(126,68,228,.34); transform:translateY(-1px); }
+
+  .quote {
+    font-family:'Fraunces',serif; font-style:italic; font-weight:700;
+    font-size:26px; line-height:1.35; color:#e9dbfa; margin:0;
+  }
+  .quote span { color:var(--purple); }
+  .quote-by { margin-top:18px; font-size:11px; font-weight:800; letter-spacing:.24em; text-transform:uppercase; color:#8f79ad; }
+
+  footer {
+    margin-top:80px; padding-top:26px; border-top:1px solid var(--line);
+    display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap;
+    font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:#7f6a99;
+  }
+
+  @media (max-width: 980px) {
+    .hero { grid-template-columns:1fr; }
+    .hero-art { order:-1; }
+    .hero-art img { max-width:260px; }
+    .cards { grid-template-columns:repeat(2,1fr); }
+    .copy-grid { grid-template-columns:1fr; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding:34px 20px 70px; }
+    nav .links { display:none; }
+    .covers { grid-template-columns:1fr; }
+    .cards { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <nav>
+    <span>Until It's Purple &middot; Launch Kit</span>
+    <div class="links">
+      <a href="#covers">Covers</a>
+      <a href="#cards">Social Cards</a>
+      <a href="#copy">Copy Deck</a>
+      <a href="PROMO.md">PROMO.md</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <span class="badge"><i></i>Coming Soon</span>
+      <h1>Until It's<br><span class="grad">Purple</span></h1>
+      <p class="lede">
+        A teaser campaign for a slow-burn webtoon inspired by <b>Crush Counter</b>.
+        Six ready-to-post assets, one story: <b>412 days, one anonymous heart, and
+        a purple notification that arrives from the wrong username.</b>
+      </p>
+      <div class="strip">
+        <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#b57bff"><path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z"/></svg>Purple = mutual</span>
+        <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#5fd68a"><path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z"/></svg>Green = rival</span>
+        <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#ff5c7a"><path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z"/></svg>Red = admirer</span>
+        <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#ffcb57"><path d="M12 21s-7-4.5-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.5 12 21 12 21z"/></svg>Yellow = not yet</span>
+      </div>
+    </div>
+    <div class="hero-art">
+      <img src="assets/cover-square.png" alt="Until It's Purple square cover: a glowing purple heart under the title." />
+    </div>
+  </header>
+
+  <section id="covers">
+    <div class="sec-head">
+      <h2>Covers <span>/ 02</span></h2>
+      <p>Vertical for stories &middot; square for Webtoon</p>
+    </div>
+    <div class="covers">
+      <div class="asset">
+        <img src="assets/cover-until-its-purple.png" alt="Vertical cover: two silhouetted figures beneath a giant purple heart." />
+        <div class="meta"><b>Cover — vertical</b><span>1080 × 1920</span></div>
+      </div>
+      <div class="asset">
+        <img src="assets/cover-square.png" alt="Square cover: the title above a large glowing heart." />
+        <div class="meta"><b>Cover — square</b><span>1080 × 1080</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="cards">
+    <div class="sec-head">
+      <h2>Social cards <span>/ 04</span></h2>
+      <p>1080 × 1350 &middot; Instagram portrait</p>
+    </div>
+    <div class="cards">
+      <div class="asset">
+        <img src="assets/card-hook.png" alt="Hook card: Everyone's heart has a color. Yours is still pending." />
+        <div class="meta"><b>Hook</b><span>01</span></div>
+      </div>
+      <div class="asset">
+        <img src="assets/card-lore.png" alt="Lore card explaining the four heart colors." />
+        <div class="meta"><b>Heart colors</b><span>02</span></div>
+      </div>
+      <div class="asset">
+        <img src="assets/card-quote.png" alt="Quote card: I don't want a maybe. I want purple." />
+        <div class="meta"><b>Quote</b><span>03</span></div>
+      </div>
+      <div class="asset">
+        <img src="assets/card-launch.png" alt="Launch card: Nia waited 412 days for purple." />
+        <div class="meta"><b>Launch</b><span>04</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="copy">
+    <div class="sec-head">
+      <h2>The copy deck <span>/ 01</span></h2>
+      <p>Paste-ready captions &amp; scripts</p>
+    </div>
+    <div class="copy-grid">
+      <div class="panel">
+        <div class="kicker">Everything written</div>
+        <h3>From logline to Reel script.</h3>
+        <p>All the words that go with the art. Nothing says the comic is live — the whole campaign is a teaser.</p>
+        <ul>
+          <li><b>Story:</b> logline, 10/30/100-word pitches, Webtoon description</li>
+          <li><b>Launch week:</b> a seven-day posting calendar</li>
+          <li><b>Instagram:</b> carousel plan, caption, story sequence</li>
+          <li><b>TikTok / Reels:</b> 15-second shot-by-shot script</li>
+          <li><b>X / Reddit / Discord:</b> thread and post copy</li>
+          <li><b>Extras:</b> character intros, hashtags, alt text</li>
+        </ul>
+        <a class="cta" href="PROMO.md">Open PROMO.md &rarr;</a>
+      </div>
+      <div class="panel">
+        <div class="kicker">One line</div>
+        <h3>The pitch</h3>
+        <p class="quote">“She waited <span>412 days</span> for a purple heart. It came from a username that shouldn't exist.”</p>
+        <p class="quote-by">Until It's Purple &middot; A Crush Counter Story</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Re-render with render.ps1</span>
+    <span>Fraunces + Plus Jakarta Sans &middot; OFL</span>
+    <span>Coming soon</span>
+  </footer>
+</div>
+</body>
+</html>

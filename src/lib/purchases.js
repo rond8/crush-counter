@@ -1,78 +1,77 @@
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { supabase } from '../supabaseClient'
 
+const GooglePlayBilling = registerPlugin('GooglePlayBilling')
+const COIN_PRODUCT_ID = 'coins_100'
+
+let initializationPromise = null
+let purchaseListener = null
+const processingTokens = new Set()
+
 /**
- * Initialize direct Google Play Billing.
- * Registers products for premium subscription and one-time coin purchases.
+ * Starts native billing and replays any purchased tokens left unconsumed by a
+ * previous app session.
  */
-export async function initPurchases(userId) {
-  if (!Capacitor.isNativePlatform() || !window.store) return
+export async function initPurchases() {
+  if (!Capacitor.isNativePlatform()) return false
+  if (initializationPromise) return initializationPromise
 
-  const { store, ProductType, Platform } = window.store
+  initializationPromise = (async () => {
+    purchaseListener = await GooglePlayBilling.addListener('purchasePending', async ({ purchaseToken }) => {
+      if (!purchaseToken || processingTokens.has(purchaseToken)) return
+      processingTokens.add(purchaseToken)
 
-  // 1. Configure the store
-  store.verbosity = store.DEBUG
-
-  // 2. Register Products
-  // 100 Coins (One-time / Consumable)
-  store.register({
-    id: '100coin',
-    type: ProductType.CONSUMABLE,
-    platform: Platform.GOOGLE_PLAY,
-  })
-
-  // 3. Handle successful purchases
-
-  // 100 Coins Handler (Image shows 100coin ID gives 50 coins)
-  store.when('100coin')
-    .approved((transaction) => {
-      console.log('50 Coins Purchase approved:', transaction)
-      // Grant 50 coins via Supabase RPC (matches Product Name in Play Console)
-      supabase.rpc('grant_coins', { p_amount: 50 }).then(({ error }) => {
-        if (!error) {
-          transaction.finish()
-        }
-      })
+      try {
+        const { error } = await supabase.rpc('grant_google_play_coins', {
+          p_product_id: COIN_PRODUCT_ID,
+          p_purchase_token: purchaseToken,
+        })
+        if (error) throw error
+        await GooglePlayBilling.completePurchase({ purchaseToken })
+        window.dispatchEvent(new CustomEvent('crush-counter:coins-purchased'))
+      } catch (error) {
+        // Do not consume on failure. The native restore query will replay this
+        // token on the next connection so the user does not lose the purchase.
+        console.error('Could not grant purchased coins', error)
+      } finally {
+        processingTokens.delete(purchaseToken)
+      }
     })
-    .verified((receipt) => {
-      receipt.finish()
+
+    await GooglePlayBilling.addListener('billingError', ({ message }) => {
+      console.error(message || 'Google Play Billing error')
     })
-
-  // 4. Start the store
-  store.initialize([Platform.GOOGLE_PLAY])
-  store.update()
-}
-
-/**
- * Trigger the Google Play purchase flow for Coins.
- */
-export async function purchaseCoins(productId = '100coin') {
-  return orderProduct(productId)
-}
-
-/**
- * Internal helper to order a registered product.
- */
-async function orderProduct(productId) {
-  if (!Capacitor.isNativePlatform() || !window.store) {
-    // Fallback logic if needed (e.g. testing on web)
-    return false
-  }
-
-  const { store } = window.store
-  const product = store.get(productId)
-
-  if (product && product.canPurchase) {
-    store.order(productId)
+    await GooglePlayBilling.initialize()
     return true
-  } else {
-    throw new Error(`Product ${productId} currently unavailable in Google Play`)
+  })()
+
+  try {
+    return await initializationPromise
+  } catch (error) {
+    initializationPromise = null
+    purchaseListener?.remove?.()
+    purchaseListener = null
+    throw error
   }
 }
 
-// Stubs for compatibility with your existing UI
-export async function getPremiumPackage() { return null }
+export async function getCoinProductDetails() {
+  await initPurchases()
+  if (!Capacitor.isNativePlatform()) return null
+  return GooglePlayBilling.getProductDetails({ productId: COIN_PRODUCT_ID })
+}
+
+export async function purchaseCoins(productId = COIN_PRODUCT_ID) {
+  await initPurchases()
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Google Play purchases are only available in the Android app.')
+  }
+  return GooglePlayBilling.purchaseCoins({ productId })
+}
+
 export async function restorePurchases() {
-  if (window.store) window.store.refresh()
-  return false
+  await initPurchases()
+  if (!Capacitor.isNativePlatform()) return false
+  await GooglePlayBilling.restorePurchases()
+  return true
 }

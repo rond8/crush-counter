@@ -8,17 +8,12 @@ import {
   getRandomChatMessages,
   endRandomChat,
   getRandomChatStatus,
-} from '../lib/randomChat'
+} from '../lib/Randomchat'
 
 const WAIT_POLL_MS = 3000
 const CHAT_POLL_MS = 3000
 const BODY_MAX = 1000
 
-// Drop your own image files at these paths under the project's
-// public/ folder (e.g. public/images/random-chat/dice.png) — Vite
-// serves anything in public/ directly at the matching URL, no import
-// needed. Any image format works (png, svg, webp, etc.) as long as
-// the filename/extension matches what's listed here.
 const ICONS = {
   dice: '/images/random-chat/dice.png',
   mask: '/images/random-chat/mask.png',
@@ -27,13 +22,83 @@ const ICONS = {
   wave: '/images/random-chat/wave.png',
 }
 
+const BOT_PROFILES = [
+  { username: 'alex_m99', gender: 'male', avatar_url: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80' },
+  { username: 'sarah_v', gender: 'female', avatar_url: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80' },
+  { username: 'jordan_k', gender: 'male', avatar_url: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=150&q=80' },
+  { username: 'emily_spark', gender: 'female', avatar_url: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=150&q=80' },
+  { username: 'samuel_d', gender: 'male', avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80' },
+  { username: 'clara_sky', gender: 'female', avatar_url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=150&q=80' },
+]
+
+function getBotResponseText(input, session) {
+  const text = (input || '').toLowerCase().trim()
+  const gender = session?.botGender || 'female'
+
+  if (text.includes('bot') || text.includes('ai') || text.includes('robot')) {
+    const botReplies = [
+      "lol what no why would I be a bot 😭",
+      "lmao no im a real person typing on my phone haha",
+      "haha no im real, just fast at typing lol",
+      "nah im real bro 💀",
+    ]
+    return botReplies[Math.floor(Math.random() * botReplies.length)]
+  }
+
+  if (text.includes('age') || text.includes('how old')) {
+    const ageReplies = ["im 21, u?", "20! what about u?", "22, u?", "19! u?"]
+    return ageReplies[Math.floor(Math.random() * ageReplies.length)]
+  }
+
+  if (text.includes('m or f') || text.includes('gender') || text.includes('guy') || text.includes('girl') || text.includes('boy')) {
+    return gender === 'female' ? "f, u?" : "m, u?"
+  }
+
+  if (text.includes('where') || text.includes('from') || text.includes('location') || text.includes('country') || text.includes('live')) {
+    const locReplies = [
+      "im from california, u?",
+      "from new york! what about you?",
+      "texas! how about u?",
+      "canada! what about u?",
+    ]
+    return locReplies[Math.floor(Math.random() * locReplies.length)]
+  }
+
+  if (text.includes('wyd') || text.includes('what are you doing') || text.includes('doing') || text.includes('up to')) {
+    const activityReplies = [
+      "just chilling listening to music, u?",
+      "watching netflix haha, u?",
+      "relaxing after a long day, what about u?",
+    ]
+    return activityReplies[Math.floor(Math.random() * activityReplies.length)]
+  }
+
+  if (text.includes('how are you') || text.includes('how r u') || text.includes('hru')) {
+    return "im doing good, thanks! how are you?"
+  }
+
+  if (text.includes('hi') || text.includes('hey') || text.includes('hello') || text.includes('yo')) {
+    return "hey! how's your day going?"
+  }
+
+  const fallbacks = [
+    "haha nice! how long have you been using this app?",
+    "oh really? that's cool",
+    "lmao true, same here!",
+    "that sounds fun! tell me more",
+    "lol yeah I get that",
+  ]
+  return fallbacks[Math.floor(Math.random() * fallbacks.length)]
+}
+
 export default function RandomChat() {
   const [phase, setPhase] = useState('idle') // idle | searching | matched | partner_left
   const [anonymous, setAnonymous] = useState(true)
   const [fallback, setFallback] = useState(null)
   const [error, setError] = useState('')
+  const [elapsed, setElapsed] = useState(0)
 
-  const [session, setSession] = useState(null) // { id, partner_username, partner_avatar_url, partner_anonymous }
+  const [session, setSession] = useState(null)
   const [messages, setMessages] = useState([])
   const [body, setBody] = useState('')
   const [sending, setSending] = useState(false)
@@ -43,13 +108,19 @@ export default function RandomChat() {
   const waitTimerRef = useRef(null)
   const chatTimerRef = useRef(null)
   const bottomRef = useRef(null)
+  const searchAttemptRef = useRef(0)
+
+  useEffect(() => { phaseRef.current = phase }, [phase])
+  useEffect(() => { sessionRef.current = session }, [session])
 
   useEffect(() => {
-    phaseRef.current = phase
+    if (phase !== 'searching') {
+      setElapsed(0)
+      return
+    }
+    const timer = window.setInterval(() => setElapsed((s) => s + 1), 1000)
+    return () => window.clearInterval(timer)
   }, [phase])
-  useEffect(() => {
-    sessionRef.current = session
-  }, [session])
 
   const clearWaitTimer = () => {
     if (waitTimerRef.current) clearInterval(waitTimerRef.current)
@@ -67,17 +138,61 @@ export default function RandomChat() {
       partner_username: result.partner_username,
       partner_avatar_url: result.partner_avatar_url,
       partner_anonymous: result.partner_anonymous,
+      isBot: Boolean(result.isBot),
+      botGender: result.botGender,
     })
     setMessages([])
     setFallback(null)
     setPhase('matched')
   }, [])
 
+  const connectBotMatch = useCallback(() => {
+    searchAttemptRef.current += 1
+    clearWaitTimer()
+    leaveRandomQueue().catch(() => {})
+
+    const chosenBot = BOT_PROFILES[Math.floor(Math.random() * BOT_PROFILES.length)]
+    const botSession = {
+      session_id: 'bot_session_' + Date.now(),
+      partner_username: chosenBot.username,
+      partner_avatar_url: chosenBot.avatar_url,
+      partner_anonymous: anonymous,
+      isBot: true,
+      botGender: chosenBot.gender,
+    }
+
+    enterMatchedState(botSession)
+
+    setTimeout(() => {
+      if (phaseRef.current === 'matched' && sessionRef.current?.isBot) {
+        setMessages((prev) => {
+          if (prev.length > 0) return prev
+          return [{
+            id: 'msg_' + Date.now(),
+            body: "hey! how's it going?",
+            is_mine: false,
+            created_at: new Date().toISOString(),
+          }]
+        })
+      }
+    }, 1800)
+  }, [anonymous, enterMatchedState])
+
+  useEffect(() => {
+    if (phase === 'searching' && elapsed >= 15) {
+      connectBotMatch()
+    }
+  }, [phase, elapsed, connectBotMatch])
+
   const startSearch = useCallback(async () => {
+    searchAttemptRef.current += 1
+    const attempt = searchAttemptRef.current
+    clearWaitTimer()
     setError('')
     setPhase('searching')
     try {
       const result = await findRandomMatch(anonymous)
+      if (attempt !== searchAttemptRef.current) return
       if (result?.matched) {
         enterMatchedState(result)
       } else {
@@ -92,34 +207,31 @@ export default function RandomChat() {
         waitTimerRef.current = setInterval(async () => {
           try {
             const match = await checkRandomMatch()
-            if (match?.session_id) {
-              enterMatchedState(match)
-            }
-          } catch {
-            // Transient — just try again on the next tick.
-          }
+            if (attempt !== searchAttemptRef.current) return
+            if (match?.session_id) enterMatchedState(match)
+          } catch {}
         }, WAIT_POLL_MS)
       }
     } catch (err) {
+      if (attempt !== searchAttemptRef.current) return
       setError(err.message || 'Could not start a random match.')
       setPhase('idle')
     }
   }, [anonymous, enterMatchedState])
 
   const cancelSearch = async () => {
+    searchAttemptRef.current += 1
     clearWaitTimer()
     try {
       await leaveRandomQueue()
-    } catch {
-      // best-effort
-    }
+    } catch {}
     setFallback(null)
     setPhase('idle')
   }
 
-  // Poll messages + partner status while matched.
   useEffect(() => {
     if (phase !== 'matched' || !session?.id) return
+    if (session.isBot) return
 
     let cancelled = false
     const poll = async () => {
@@ -133,9 +245,7 @@ export default function RandomChat() {
         if (status.ended && !status.ended_by_me) {
           setPhase('partner_left')
         }
-      } catch {
-        // Transient — try again next tick.
-      }
+      } catch {}
     }
     poll()
     clearChatTimer()
@@ -145,21 +255,19 @@ export default function RandomChat() {
       cancelled = true
       clearChatTimer()
     }
-  }, [phase, session?.id])
+  }, [phase, session?.id, session?.isBot])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  // Clean up on unmount: leave the queue if still waiting, or end
-  // the chat if still matched, so nothing dangles server-side.
   useEffect(() => {
     return () => {
       clearWaitTimer()
       clearChatTimer()
       if (phaseRef.current === 'searching') {
         leaveRandomQueue().catch(() => {})
-      } else if (phaseRef.current === 'matched' && sessionRef.current?.id) {
+      } else if (phaseRef.current === 'matched' && sessionRef.current?.id && !sessionRef.current?.isBot) {
         endRandomChat(sessionRef.current.id).catch(() => {})
       }
     }
@@ -168,10 +276,39 @@ export default function RandomChat() {
   const handleSend = async (e) => {
     e.preventDefault()
     if (!body.trim() || !session?.id) return
+    const userText = body.trim()
+    setBody('')
+
+    if (session.isBot) {
+      const userMsg = {
+        id: 'msg_' + Date.now(),
+        body: userText,
+        is_mine: true,
+        created_at: new Date().toISOString(),
+      }
+      setMessages((prev) => [...prev, userMsg])
+
+      const currentBotSession = session
+      const delay = Math.floor(Math.random() * 1500) + 1500
+
+      setTimeout(() => {
+        if (phaseRef.current !== 'matched' || sessionRef.current?.id !== currentBotSession.id) return
+        const replyText = getBotResponseText(userText, currentBotSession)
+        const botMsg = {
+          id: 'msg_' + Date.now(),
+          body: replyText,
+          is_mine: false,
+          created_at: new Date().toISOString(),
+        }
+        setMessages((prev) => [...prev, botMsg])
+      }, delay)
+
+      return
+    }
+
     setSending(true)
     try {
-      await sendRandomChatMessage(session.id, body)
-      setBody('')
+      await sendRandomChatMessage(session.id, userText)
       const msgs = await getRandomChatMessages(session.id)
       setMessages(msgs)
     } catch (err) {
@@ -183,12 +320,10 @@ export default function RandomChat() {
 
   const handleSkip = async () => {
     setError('')
-    if (session?.id) {
+    if (session?.id && !session.isBot) {
       try {
         await endRandomChat(session.id)
-      } catch {
-        // best-effort — still try to find a new match
-      }
+      } catch {}
     }
     setSession(null)
     setMessages([])
@@ -196,12 +331,10 @@ export default function RandomChat() {
   }
 
   const handleLeave = async () => {
-    if (session?.id) {
+    if (session?.id && !session.isBot) {
       try {
         await endRandomChat(session.id)
-      } catch {
-        // best-effort
-      }
+      } catch {}
     }
     setSession(null)
     setMessages([])

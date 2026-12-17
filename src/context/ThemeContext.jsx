@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { normalizeLanguage } from '../lib/translations'
 
 const THEME_STORAGE_KEY = 'crush-counter-theme'
 const PREFERENCES_STORAGE_KEY = 'crush-counter-preferences'
@@ -8,6 +9,7 @@ const defaultPreferences = {
   reduceMotion: false,
   compactMode: false,
   showItemHints: true,
+  language: 'en',
 }
 
 const ThemeContext = createContext(null)
@@ -23,7 +25,9 @@ function getInitialPreferences() {
   if (typeof window === 'undefined') return defaultPreferences
   try {
     const stored = JSON.parse(window.localStorage.getItem(PREFERENCES_STORAGE_KEY) || 'null')
-    return { ...defaultPreferences, ...(stored || {}) }
+    const merged = { ...defaultPreferences, ...(stored || {}) }
+    merged.language = normalizeLanguage(merged.language)
+    return merged
   } catch (err) {
     return defaultPreferences
   }
@@ -43,11 +47,13 @@ export function ThemeProvider({ children }) {
     window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences))
     document.documentElement.classList.toggle('reduce-motion', preferences.reduceMotion)
     document.documentElement.classList.toggle('compact', preferences.compactMode)
+    document.documentElement.lang = normalizeLanguage(preferences.language)
   }, [preferences])
 
   const toggleTheme = () => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
 
   const setPreference = (key, value) => {
+    if (key === 'language') value = normalizeLanguage(value)
     setPreferences((prev) => ({ ...prev, [key]: value }))
   }
 

@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext.jsx'
+import { useTranslation } from '../lib/useTranslation'
+import { SUPPORTED_LANGUAGES } from '../lib/translations'
 import { updatePassword, deleteMyAccount } from '../lib/account'
 import { getAdsLive, setAdsLive } from '../lib/ads'
 import { setupPhoneNotifications } from '../lib/notifications'
 
 export default function Settings() {
   const { user, profile, signOut } = useAuth()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const isAdmin = Boolean(profile?.is_admin)
 
@@ -71,13 +74,13 @@ export default function Settings() {
     e.preventDefault()
     setPasswordError('')
     setPasswordSuccess('')
-    if (newPassword.length < 6) return setPasswordError('Password must be at least 6 characters.')
-    if (newPassword !== confirmPassword) return setPasswordError('Passwords do not match.')
+    if (newPassword.length < 6) return setPasswordError(t('settings.passwordMustBe6'))
+    if (newPassword !== confirmPassword) return setPasswordError(t('settings.passwordsDoNotMatch'))
 
     setSavingPassword(true)
     try {
       await updatePassword(newPassword)
-      setPasswordSuccess('Password updated successfully.')
+      setPasswordSuccess(t('settings.passwordUpdated'))
       setNewPassword('')
       setConfirmPassword('')
     } catch (err) {
@@ -104,7 +107,7 @@ export default function Settings() {
   return (
     <div className="max-w-2xl mx-auto px-4 py-8 space-y-8 pb-32">
       <header className="space-y-1">
-        <h1 className="text-4xl font-display font-black text-ink italic">Settings</h1>
+        <h1 className="text-4xl font-display font-black text-ink italic">{t('settings.title')}</h1>
         <p className="text-muted text-sm font-mono">{user?.email}</p>
       </header>
 
@@ -112,24 +115,24 @@ export default function Settings() {
       <section className="space-y-4">
         <h2 className="text-xs font-bold uppercase tracking-widest text-muted px-1 flex items-center gap-2">
           <span className="w-1 h-1 rounded-full bg-heart-purple" />
-          General Preferences
+          {t('settings.generalPreferences')}
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <PreferenceCard
-            title="Appearance"
-            desc={theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+            title={t('settings.appearance')}
+            desc={theme === 'dark' ? t('settings.darkMode') : t('settings.lightMode')}
             icon={theme === 'dark' ? '🌙' : '☀️'}
             action={
               <button
                 onClick={toggleTheme}
                 className="px-3 py-1.5 rounded-lg bg-midnight-border/30 text-[10px] font-bold uppercase hover:bg-midnight-border/50 transition-colors"
               >
-                Switch
+                {t('settings.switch')}
               </button>
             }
           />
           <PreferenceCard
-            title="Language"
+            title={t('settings.language')}
             desc={preferences.language === 'fil' ? 'Filipino' : 'English'}
             icon="🌐"
             action={
@@ -138,8 +141,9 @@ export default function Settings() {
                 onChange={(e) => setPreference('language', e.target.value)}
                 className="bg-transparent border-none text-xs font-bold text-heart-purple outline-none cursor-pointer text-right"
               >
-                <option value="en">English</option>
-                <option value="fil">Filipino</option>
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>{lang.label}</option>
+                ))}
               </select>
             }
           />
@@ -147,20 +151,20 @@ export default function Settings() {
 
         <div className="card divide-y divide-midnight-border/30 overflow-hidden">
           <ToggleItem
-            title="Sound Effects"
-            desc="Play sounds for matches and hearts"
+            title={t('settings.soundEffects')}
+            desc={t('settings.soundEffectsDesc')}
             active={preferences.soundEffects}
             onToggle={() => setPreference('soundEffects', !preferences.soundEffects)}
           />
           <ToggleItem
-            title="Compact Mode"
-            desc="Hide extra details in lists"
+            title={t('settings.compactMode')}
+            desc={t('settings.compactModeDesc')}
             active={preferences.compactMode}
             onToggle={() => setPreference('compactMode', !preferences.compactMode)}
           />
           <ToggleItem
-            title="Item Hints"
-            desc="Show explanations for game items"
+            title={t('settings.itemHints')}
+            desc={t('settings.itemHintsDesc')}
             active={preferences.showItemHints}
             onToggle={() => setPreference('showItemHints', !preferences.showItemHints)}
           />
@@ -171,25 +175,25 @@ export default function Settings() {
       <section className="space-y-4">
         <h2 className="text-xs font-bold uppercase tracking-widest text-muted px-1 flex items-center gap-2">
           <span className="w-1 h-1 rounded-full bg-heart-purple" />
-          Security
+          {t('settings.security')}
         </h2>
         <div className="card p-5 space-y-4">
           <div className="flex items-center gap-3 mb-2">
             <span className="text-xl">🔐</span>
-            <h3 className="text-sm font-bold">Update Password</h3>
+            <h3 className="text-sm font-bold">{t('settings.updatePassword')}</h3>
           </div>
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
             <div className="grid grid-cols-1 gap-3">
               <input
                 type="password"
-                placeholder="New Password"
+                placeholder={t('settings.newPassword')}
                 className="input-field !text-sm"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
               />
               <input
                 type="password"
-                placeholder="Confirm New Password"
+                placeholder={t('settings.confirmNewPassword')}
                 className="input-field !text-sm"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -204,7 +208,7 @@ export default function Settings() {
               disabled={savingPassword || !newPassword}
               className="btn-primary w-full py-3 text-sm"
             >
-              {savingPassword ? 'Updating...' : 'Save New Password'}
+              {savingPassword ? t('settings.updating') : t('settings.saveNewPassword')}
             </button>
           </form>
         </div>
@@ -214,14 +218,14 @@ export default function Settings() {
       <section className="space-y-4">
         <h2 className="text-xs font-bold uppercase tracking-widest text-muted px-1 flex items-center gap-2">
           <span className="w-1 h-1 rounded-full bg-heart-purple" />
-          Notifications
+          {t('settings.notifications')}
         </h2>
         <div className="card p-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="text-xl">🔔</span>
             <div>
-              <h3 className="text-sm font-bold">Push Notifications</h3>
-              <p className="text-[11px] text-muted">Get alerts for mutual matches and hearts</p>
+              <h3 className="text-sm font-bold">{t('settings.pushNotifications')}</h3>
+              <p className="text-[11px] text-muted">{t('settings.pushNotificationsDesc')}</p>
             </div>
           </div>
           <button
@@ -229,7 +233,7 @@ export default function Settings() {
             disabled={enablingNotifs}
             className="px-4 py-2 rounded-xl bg-heart-purple/10 text-heart-purple text-xs font-bold hover:bg-heart-purple/20 transition-all border border-heart-purple/20"
           >
-            {enablingNotifs ? 'Enabling...' : 'Setup'}
+            {enablingNotifs ? t('settings.enabling') : t('settings.setup')}
           </button>
         </div>
         {notifError && <p className="text-xs text-heart-red px-2">{notifError}</p>}
@@ -240,7 +244,7 @@ export default function Settings() {
         <section className="space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-widest text-muted px-1 flex items-center gap-2">
             <span className="w-1 h-1 rounded-full bg-heart-purple" />
-            Admin Dashboard
+            {t('settings.adminDashboard')}
           </h2>
 
           <div className="grid grid-cols-1 gap-4">
@@ -251,8 +255,8 @@ export default function Settings() {
               <div className="flex items-center gap-4">
                 <span className="text-2xl">📊</span>
                 <div>
-                  <h3 className="text-sm font-bold">Admirer Insights</h3>
-                  <p className="text-[10px] text-muted">View users receiving the most hearts.</p>
+                  <h3 className="text-sm font-bold">{t('settings.admirerInsights')}</h3>
+                  <p className="text-[10px] text-muted">{t('settings.admirerInsightsDesc')}</p>
                 </div>
               </div>
               <span className="text-heart-purple text-xl">→</span>
@@ -265,8 +269,8 @@ export default function Settings() {
               <div className="flex items-center gap-4">
                 <span className="text-2xl">🎞️</span>
                 <div>
-                  <h3 className="text-sm font-bold">Manage Slides</h3>
-                  <p className="text-[10px] text-muted">Customize the home page slider.</p>
+                  <h3 className="text-sm font-bold">{t('settings.manageSlides')}</h3>
+                  <p className="text-[10px] text-muted">{t('settings.manageSlidesDesc')}</p>
                 </div>
               </div>
               <span className="text-heart-purple text-xl">→</span>
@@ -275,8 +279,8 @@ export default function Settings() {
             <div className="card p-5 space-y-4 bg-heart-purple/5 border-heart-purple/20">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-bold">Ad Visibility</h3>
-                  <p className="text-[10px] text-muted">Force real AdMob ads for all non-premium users.</p>
+                  <h3 className="text-sm font-bold">{t('settings.adVisibility')}</h3>
+                  <p className="text-[10px] text-muted">{t('settings.adVisibilityDesc')}</p>
                 </div>
                 <button
                   onClick={handleToggleAds}
@@ -285,7 +289,7 @@ export default function Settings() {
                     adsLive ? 'bg-heart-green text-midnight' : 'bg-midnight-surface border border-midnight-border text-muted'
                   }`}
                 >
-                  {togglingAds ? '...' : adsLive ? 'Real Ads: ON' : 'Test Ads Only'}
+                  {togglingAds ? '...' : adsLive ? t('settings.realAdsOn') : t('settings.testAdsOnly')}
                 </button>
               </div>
               {adsError && <p className="text-xs text-heart-red">{adsError}</p>}
@@ -300,7 +304,7 @@ export default function Settings() {
           onClick={() => setShowDeleteConfirm(true)}
           className="w-full p-5 rounded-3xl border-2 border-dashed border-heart-red/20 bg-heart-red/5 text-heart-red text-sm font-bold hover:bg-heart-red/10 transition-all active:scale-[0.98]"
         >
-          Delete Account
+          {t('settings.deleteAccount')}
         </button>
 
         {showDeleteConfirm && (
@@ -308,13 +312,13 @@ export default function Settings() {
             <div className="card max-w-sm w-full p-8 space-y-6 shadow-2xl ring-2 ring-heart-red/20">
               <div className="text-center space-y-2">
                 <div className="text-4xl mb-4">⚠️</div>
-                <h3 className="text-2xl font-display font-black text-heart-red italic uppercase">Permanently Delete?</h3>
-                <p className="text-sm text-muted">This action is final. Type <span className="text-ink font-bold font-mono">DELETE</span> below to confirm.</p>
+                <h3 className="text-2xl font-display font-black text-heart-red italic uppercase">{t('settings.permanentlyDelete')}</h3>
+                <p className="text-sm text-muted">{t('settings.permanentlyDeleteDesc')}</p>
               </div>
 
               <input
                 type="text"
-                placeholder="Type DELETE here"
+                placeholder={t('settings.typeDeleteHere')}
                 className="input-field !text-center !font-black !tracking-widest !bg-heart-red/5 !border-heart-red/20"
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value.toUpperCase())}
@@ -326,13 +330,13 @@ export default function Settings() {
                   disabled={confirmText !== 'DELETE' || deleting}
                   className="btn-primary !bg-heart-red disabled:opacity-30 flex-1 py-4 font-black italic"
                 >
-                  {deleting ? 'Deleting...' : 'GOODBYE'}
+                  {deleting ? t('settings.updating') : t('settings.goodbye')}
                 </button>
                 <button
                   onClick={() => { setShowDeleteConfirm(false); setConfirmText(''); setDeleteError('') }}
                   className="btn-ghost flex-1 font-bold"
                 >
-                  KEEP IT
+                  {t('settings.keepIt')}
                 </button>
               </div>
               {deleteError && <p className="text-xs text-heart-red text-center font-bold">{deleteError}</p>}
@@ -346,11 +350,11 @@ export default function Settings() {
           onClick={signOut}
           className="px-8 py-3 rounded-full bg-midnight-surface border border-midnight-border text-sm font-bold hover:text-heart-purple transition-all active:scale-95"
         >
-          Sign Out
+          {t('common.signOut')}
         </button>
         <div className="text-center space-y-1 opacity-30 hover:opacity-100 transition-opacity">
           <p className="text-[10px] font-mono tracking-tighter">CRUSH COUNTER v1.9.3</p>
-          <p className="text-[8px] uppercase tracking-[0.2em] font-bold">Made for Lovers & Dreamers</p>
+          <p className="text-[8px] uppercase tracking-[0.2em] font-bold">{t('settings.madeFor')}</p>
         </div>
       </footer>
     </div>

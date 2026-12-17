@@ -2,13 +2,20 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { setupPhoneNotifications } from '../lib/notifications'
+import { useOnlineStatus } from '../lib/useOnlineStatus'
 
 export default function NotificationPrompt() {
   const { user } = useAuth()
+  const isOnline = useOnlineStatus()
   const [showPrompt, setShowPrompt] = useState(false)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
+    if (!isOnline) {
+      setShowPrompt(false)
+      return
+    }
+
     // Only ask if notifications are supported and permission hasn't been decided yet
     if ('Notification' in window && Notification.permission === 'default') {
       // Check if user previously dismissed this banner in local storage
@@ -17,7 +24,7 @@ export default function NotificationPrompt() {
         setShowPrompt(true)
       }
     }
-  }, [])
+  }, [isOnline])
 
   const handleEnable = async () => {
     setLoading(true)

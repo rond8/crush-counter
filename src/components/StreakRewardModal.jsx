@@ -26,6 +26,15 @@ export default function StreakRewardModal() {
     }
   }
 
+  useEffect(() => {
+    if (reward) {
+      document.body.style.overflow = 'hidden'
+      return () => {
+        document.body.style.overflow = ''
+      }
+    }
+  }, [reward])
+
   const handleClose = async () => {
     setUnlocking(true)
     await refreshProfile()
@@ -36,8 +45,8 @@ export default function StreakRewardModal() {
   if (!reward) return null
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-black/90 backdrop-blur-md animate-in fade-in duration-300">
-      <div className="relative max-w-sm w-full card p-8 text-center space-y-6 border-heart-purple/40 bg-gradient-to-b from-indigo-900/20 to-midnight shadow-[0_0_50px_rgba(181,123,255,0.2)] scale-in-center">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-black/90 backdrop-blur-md animate-in fade-in duration-300 overflow-y-auto">
+      <div className="relative max-w-sm w-full card p-8 text-center space-y-6 border-heart-purple/40 bg-gradient-to-b from-indigo-900/20 to-midnight shadow-[0_0_50px_rgba(181,123,255,0.2)] scale-in-center max-h-[90vh] overflow-y-auto my-auto">
 
         {/* Animated Background Glow */}
         <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">

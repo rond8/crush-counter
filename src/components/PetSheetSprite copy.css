@@ -1,0 +1,33 @@
+.pet-sheet {
+  display: inline-grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.pet-sheet-frame {
+  display: block;
+  max-width: 100%;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  image-rendering: pixelated;
+  animation: petSheetPlay var(--sheet-duration, 1s) steps(var(--sheet-frames, 1), jump-none) infinite;
+}
+
+.pet-sheet-frame.is-frozen {
+  animation: none;
+}
+
+@keyframes petSheetPlay {
+  from { background-position-x: 0%; }
+  to { background-position-x: 100%; }
+}
+
+html.reduce-motion .pet-sheet-frame {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-sheet-frame {
+    animation: none !important;
+  }
+}

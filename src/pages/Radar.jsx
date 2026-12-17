@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { getReceivedCount, getMatches, getAdmirerDates } from '../lib/crush'
 import { getHintStatus, unlockHint } from '../lib/hints'
 import { useAuth } from '../context/AuthContext'
+import { setProximityAlerts, pingMyLocation, checkLocationPermission, requestLocationPermission } from '../lib/proximity'
+import { getMyFeelings } from '../lib/feelings'
+import './Radar.css'
 
 const MAX_DOTS = 10
+const RING_COOLDOWN_MS = 10 * 60_000
 const DEFAULT_DOT_COLORS = ['#FF5C7A', '#FFCB57', '#5FD68A', '#38BDF8']
 const MUTUAL_PURPLE = '#9d4edd'
 const HINT_COST = 20
@@ -19,28 +23,37 @@ function useAdmirerDots(count, hasMutual, dates, matches) {
       const size = isMutualDot ? 14 : 10 + ((i * 5) % 3) * 3
       const delay = (i * 0.35) % 2.5
       const color = isMutualDot ? MUTUAL_PURPLE : DEFAULT_DOT_COLORS[i % DEFAULT_DOT_COLORS.length]
-      
+
       let rawDate = dates[i]?.created_at
       if (isMutualDot && matches.length > 0) {
         rawDate = matches[0]?.created_at || matches[0]?.matched_at || new Date().toISOString()
       }
 
-      const formattedDate = rawDate 
+      const formattedDate = rawDate
         ? new Date(rawDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
         : 'Today'
 
-      return { 
-        id: i, 
-        angle, 
-        radius, 
-        size, 
-        delay, 
-        color, 
-        isMutualDot, 
-        dateText: formattedDate 
+      return {
+        id: i,
+        angle,
+        radius,
+        size,
+        delay,
+        color,
+        isMutualDot,
+        dateText: formattedDate,
       }
     })
   }, [count, hasMutual, dates, matches])
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="10" width="16" height="10" rx="2.5" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </svg>
+  )
 }
 
 export default function Radar() {
@@ -57,13 +70,126 @@ export default function Radar() {
   const [hintData, setHintData] = useState({ unlocked: false, hint: null, next_available_at: null })
   const [unlocking, setUnlocking] = useState(false)
 
+  // Proximity scout — runs only while the radar is switched on. Pings the
+  // (rounded) GPS once a minute; rings when an admirer is within range.
+  // Locked out when location permission is denied, or when the user's
+  // feelings heart is black (heart locked — no hearts, no radar).
+  const [nearbyCount, setNearbyCount] = useState(0)
+  const [locationDenied, setLocationDenied] = useState(false)
+  const [heartLocked, setHeartLocked] = useState(false)
+  const [proximityError, setProximityError] = useState('')
+  const chimeRef = useRef(null)
+  const pingBusy = useRef(false)
+  const lastRingAt = useRef(0)
+
+  // Reflect a blocked permission on first load so the heart shows locked.
+  useEffect(() => {
+    checkLocationPermission()
+      .then((perm) => { if (perm === 'denied') setLocationDenied(true) })
+      .catch(() => {})
+    // A black feelings heart locks the radar too ("no hearts can reach you").
+    getMyFeelings()
+      .then((f) => { if (f?.heart_type === 'black') setHeartLocked(true) })
+      .catch(() => {})
+  }, [])
+
+  const radarLocked = locationDenied || heartLocked
+
+  const startRinging = useCallback((found) => {
+    lastRingAt.current = Date.now()
+    setNearbyCount(found)
+    try { navigator.vibrate?.([400, 200, 400, 200, 700, 200, 400]) } catch {}
+    const chime = chimeRef.current
+    if (chime) {
+      chime.currentTime = 0
+      chime.loop = true
+      chime.play().catch(() => {})
+    }
+  }, [])
+
+  const stopRinging = useCallback(() => {
+    setNearbyCount(0)
+    chimeRef.current?.pause()
+  }, [])
+
+  const recheckPermission = useCallback(async () => {
+    setProximityError('')
+    const perm = await checkLocationPermission().catch(() => 'denied')
+    if (perm === 'denied') {
+      setLocationDenied(true)
+      setProximityError('Still blocked — location permission is denied.')
+    } else {
+      setLocationDenied(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    let timer = null
+
+    const doPing = async () => {
+      if (pingBusy.current) return
+      pingBusy.current = true
+      try {
+        const result = await pingMyLocation()
+        if (cancelled || !result) return
+        if (result.admirersNearby > 0 && Date.now() - lastRingAt.current > RING_COOLDOWN_MS) {
+          startRinging(result.admirersNearby)
+        }
+      } catch {
+        // Skipped ping (GPS/net hiccup) — retried next cycle.
+      } finally {
+        pingBusy.current = false
+      }
+    }
+
+    const arm = async () => {
+      const perm = await checkLocationPermission()
+      if (cancelled) return
+      if (perm === 'prompt') {
+        const granted = await requestLocationPermission()
+        if (cancelled) return
+        if (granted === 'denied') {
+          setProximityError('Radar is locked: allow location access in your phone settings, then try again.')
+          setLocationDenied(true)
+          setIsActive(false)
+          return
+        }
+      } else if (perm === 'denied') {
+        setProximityError('Radar is locked: allow location access in your phone settings, then try again.')
+        setLocationDenied(true)
+        setIsActive(false)
+        return
+      }
+      try {
+        await setProximityAlerts(true)
+      } catch (err) {
+        setProximityError(err.message || 'Could not enable proximity alerts.')
+        return
+      }
+      doPing()
+      timer = window.setInterval(doPing, 60_000)
+    }
+
+    if (isActive) arm()
+
+    return () => {
+      cancelled = true
+      if (timer) window.clearInterval(timer)
+      chimeRef.current?.pause()
+      // Radar off = feature off: stops pinging and wipes the location.
+      setProximityAlerts(false).catch(() => {})
+      setNearbyCount(0)
+    }
+  }, [isActive, startRinging])
+
   const refreshRadar = useCallback(async () => {
     try {
       const [c, m, d, h] = await Promise.all([
         getReceivedCount(),
         getMatches(),
         getAdmirerDates(),
-        getHintStatus()
+        getHintStatus(),
       ])
       setCount(c || 0)
       setMatches(m || [])
@@ -97,6 +223,8 @@ export default function Radar() {
   }, [count, displayCount, isActive])
 
   const toggleRadar = () => {
+    // Locked out: no location permission, or the black heart says no hearts.
+    if (radarLocked) return
     const next = !isActive
     setIsActive(next)
     if (next) {
@@ -135,166 +263,243 @@ export default function Radar() {
   }
 
   return (
-    <div 
-      className="max-w-md mx-auto px-6 py-10 space-y-8 select-none pb-32"
-      onClick={() => setSelectedDot(null)}
-    >
-      <style>{`
-        @keyframes radarSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        @keyframes ringFade { 0% { transform: scale(0.85); opacity: 0.35; } 100% { transform: scale(1.15); opacity: 0; } }
-        @keyframes dotPop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
-        @keyframes mutualGlow { 0%, 100% { transform: scale(1); box-shadow: 0 0 10px #9d4edd, 0 0 20px #9d4edd; } 50% { transform: scale(1.4); box-shadow: 0 0 18px #c77dff, 0 0 30px #c77dff; } }
-        @keyframes heartPulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
-        @keyframes radarWave {
-          0% { transform: scale(1); opacity: 0.9; border-width: 3px; }
-          100% { transform: scale(3.5); opacity: 0; border-width: 1px; }
-        }
-        .radar-sweep { background: conic-gradient(from 0deg, rgba(181,123,255,0.4), transparent 50%); animation: radarSpin 6s linear infinite; }
-        .radar-ring-fade { animation: ringFade 3s ease-out infinite; }
-        .radar-dot { animation: dotPop 2.2s ease-in-out infinite; }
-        .radar-dot-mutual { animation: mutualGlow 1.8s ease-in-out infinite !important; }
-        .heart-center-pulse { animation: heartPulse 2s ease-in-out infinite; }
-        .radar-wave-animation {
-          position: absolute;
-          inset: 0;
-          border-radius: 9999px;
-          border-style: solid;
-          border-color: #B57BFF;
-          animation: radarWave 3.5s cubic-bezier(0, 0.5, 0.5, 1) infinite;
-          pointer-events: none;
-        }
-      `}</style>
+    <div className="rdr-page" onClick={() => setSelectedDot(null)}>
+      <div className="rdr-atmosphere" aria-hidden="true">
+        <span className="rdr-glow rdr-glow--1" />
+        <span className="rdr-glow rdr-glow--2" />
+        <span className="rdr-glow rdr-glow--3" />
+        <span className="rdr-grid" />
+      </div>
 
-      <section className="text-center space-y-2">
-        <h1 className="font-display text-3xl italic">Radar</h1>
-        <p className="text-muted text-xs uppercase font-black tracking-widest">
-          {isActive ? 'Scanning for admirers...' : 'Radar is Offline'}
-        </p>
-      </section>
+      {/* Always mounted so the chime is ready on the first ring. */}
+      <audio ref={chimeRef} src="/audio/nearby_ring.wav" preload="auto" className="rdr-audio" />
 
-      <section className="card p-10 flex flex-col items-center gap-6 relative overflow-hidden bg-gradient-to-b from-white/[0.03] to-transparent">
-        <div className="relative w-64 h-64 shrink-0">
-          {isActive && (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="radar-wave-animation" style={{ animationDelay: '0s' }} />
-              <div className="radar-wave-animation" style={{ animationDelay: '1.2s' }} />
-              <div className="radar-wave-animation" style={{ animationDelay: '2.4s' }} />
-            </div>
-          )}
+      <div className="rdr-shell">
+        <section className="rdr-head">
+          <p className="rdr-kicker">
+            <span className="rdr-kicker-dot" aria-hidden="true" />
+            Signal room
+          </p>
+          <h1 className="rdr-title">Radar</h1>
 
-          <span className="absolute inset-0 rounded-full border border-heart-purple/10" />
+          <span className="rdr-pill">
+            <span className="rdr-pill-heart" aria-hidden="true">💖</span>
+            <span>
+              {loading ? '…' : `${count ?? 0} ${(count ?? 0) === 1 ? 'admirer' : 'admirers'} total`}
+            </span>
+          </span>
 
-          <div className="absolute inset-4 rounded-full border border-white/5 overflow-hidden">
-            {isActive && <div className="absolute inset-0 radar-sweep" />}
-          </div>
+          <p className={`rdr-status${isActive ? ' is-live' : ''}`}>
+            <i aria-hidden="true" />
+            {isActive ? 'Scanning for admirers…' : 'Radar is offline'}
+          </p>
+        </section>
 
-          {isActive && dots.map((dot) => {
-            const rad = (dot.angle * Math.PI) / 180
-            const x = 50 + dot.radius * Math.cos(rad)
-            const y = 50 + dot.radius * Math.sin(rad)
-            const isSelected = selectedDot?.id === dot.id
+        <section className="rdr-scope-card">
+          <div className={`rdr-scope${isActive ? ' is-active' : ''}${radarLocked ? ' is-locked' : ''}`}>
+            <span className="rdr-rings" aria-hidden="true">
+              <i /><i /><i /><i />
+            </span>
+            <span className="rdr-cross" aria-hidden="true" />
+            <span className="rdr-ticks" aria-hidden="true" />
 
-            return (
-              <div
-                key={dot.id}
-                className="absolute flex items-center justify-center cursor-pointer p-3 -m-3 touch-manipulation z-20"
-                style={{ left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)' }}
-                onClick={(e) => handleDotClick(e, dot)}
-              >
-                <span
-                  className={`radar-dot rounded-full transition-all duration-300 ${dot.isMutualDot ? 'radar-dot-mutual z-10' : 'shadow-[0_0_10px_rgba(255,255,255,0.5)]'} ${isSelected ? 'scale-150 ring-2 ring-white shadow-glow' : ''}`}
-                  style={{ width: dot.size, height: dot.size, backgroundColor: dot.color, animationDelay: `${dot.delay}s` }}
-                />
-              </div>
-            )
-          })}
+            {isActive && (
+              <>
+                <span className="rdr-sweep" aria-hidden="true" />
+                <span className="rdr-ping" aria-hidden="true" />
+                <span className="rdr-ping rdr-ping--late" aria-hidden="true" />
+              </>
+            )}
 
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            {isActive && dots.map((dot) => {
+              const rad = (dot.angle * Math.PI) / 180
+              const x = 50 + dot.radius * Math.cos(rad)
+              const y = 50 + dot.radius * Math.sin(rad)
+              const isSelected = selectedDot?.id === dot.id
+
+              return (
+                <button
+                  key={dot.id}
+                  type="button"
+                  className={`rdr-blip${dot.isMutualDot ? ' is-mutual' : ''}${isSelected ? ' is-selected' : ''}`}
+                  style={{
+                    left: `${x}%`,
+                    top: `${y}%`,
+                    '--blip-size': `${dot.size}px`,
+                    '--blip-color': dot.color,
+                    '--blip-delay': `${dot.delay}s`,
+                  }}
+                  onClick={(e) => handleDotClick(e, dot)}
+                  aria-label={
+                    dot.isMutualDot
+                      ? 'Mutual match — tap for details'
+                      : 'Secret admirer — tap for details'
+                  }
+                  aria-pressed={isSelected}
+                >
+                  <span className="rdr-blip-dot" aria-hidden="true" />
+                </button>
+              )
+            })}
+
             <button
+              type="button"
               onClick={toggleRadar}
               id="radar-heart"
-              className={`w-20 h-20 rounded-full bg-midnight-surface ring-2 ring-white/10 flex items-center justify-center transition-all duration-500 active:scale-90 z-30 shadow-2xl
-                ${isActive ? 'shadow-[0_0_40px_rgba(181,123,255,0.8)] ring-heart-purple/60 border-2 border-heart-purple/20 scale-105' : 'grayscale opacity-60'}
-                ${hasAdmirers && isActive ? 'heart-center-pulse' : ''}`}
+              className={`rdr-heart${isActive ? ' is-on' : ''}${radarLocked && !isActive ? ' is-locked' : ''}`}
+              aria-pressed={isActive}
+              aria-label={isActive ? 'Turn the radar off' : 'Turn the radar on'}
             >
-              <span className={`text-4xl transition-transform duration-500 ${isActive ? 'scale-110' : 'scale-75'}`} role="img" aria-label="heart">
-                {isActive ? (hasMutual ? '💜' : '💖') : '🤍'}
+              <span className="rdr-heart-glyph" aria-hidden="true">
+                {isActive ? (hasMutual ? '💜' : '💖') : radarLocked ? '🖤' : '🤍'}
               </span>
+              {radarLocked && !isActive && (
+                <span className="rdr-heart-lock" aria-hidden="true">
+                  <LockIcon />
+                </span>
+              )}
             </button>
           </div>
-        </div>
 
-        <div className="text-center space-y-1 min-h-[4.5rem]">
-          {!isActive ? (
-            <button onClick={toggleRadar} className="btn-primary !py-2 !px-8 text-[10px] font-black uppercase tracking-widest animate-pulse">Turn On Radar</button>
-          ) : selectedDot ? (
-            <div className="bg-purple-950/60 border border-purple-500/30 rounded-xl px-4 py-2 text-xs text-purple-200 animate-fade-in">
-              {selectedDot.isMutualDot ? '💜 Mutual Match' : '📍 Secret Admirer'}
-              <div className="font-semibold text-white text-sm">Added on {selectedDot.dateText}</div>
-            </div>
-          ) : loading ? (
-            <p className="text-muted text-sm font-mono">loading...</p>
-          ) : error ? (
-            <p className="text-heart-red text-sm">{error}</p>
-          ) : (
-            <>
-              <p className="font-display text-5xl text-ink transition-all duration-500">{displayCount}</p>
-              <p className="text-muted text-sm">
-                {count === 0 ? "No one yet." : count === 1 ? 'person has a crush on you' : 'people have a crush on you'}
-              </p>
-              {overflow > 0 && <p className="text-xs text-muted">+{overflow} more not shown</p>}
-            </>
-          )}
-        </div>
-      </section>
-
-      {/* Mystery Hint Section */}
-      {hasAdmirers && (
-        <section className="card p-5 space-y-4 bg-gradient-to-br from-midnight to-slate-900 border-heart-purple/20">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-black uppercase tracking-widest text-heart-purple flex items-center gap-2">
-              🕵️ Mystery Hint
-            </h2>
-            <span className="text-[10px] font-bold text-muted bg-white/5 px-2 py-0.5 rounded-full">
-               Once a week
-            </span>
+          <div className="rdr-readout">
+            {!isActive ? (
+              heartLocked ? (
+                <>
+                  <p className="rdr-readout-title">Your heart is locked 🖤</p>
+                  <p className="rdr-readout-note">
+                    No red hearts can reach you while your heart is black — the radar stays offline
+                    too. Open your heart in My Feelings to sense admirers.
+                  </p>
+                  <Link to="/feelings" className="rdr-inline-link">
+                    Open My Feelings
+                  </Link>
+                </>
+              ) : locationDenied ? (
+                <>
+                  <p className="rdr-readout-title">Radar is locked</p>
+                  <p className="rdr-readout-note">
+                    Allow location access for Crush Counter in your phone settings, then check again
+                    — without it the radar cannot sense admirers.
+                  </p>
+                  <button type="button" onClick={recheckPermission} className="rdr-inline-link">
+                    Check permission
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={toggleRadar} className="rdr-turnon">
+                  Turn on radar
+                </button>
+              )
+            ) : selectedDot ? (
+              <div className="rdr-detail">
+                <p className="rdr-detail-type">
+                  {selectedDot.isMutualDot ? '💜 Mutual match' : '📍 Secret admirer'}
+                </p>
+                <p className="rdr-detail-date">Added on {selectedDot.dateText}</p>
+              </div>
+            ) : loading ? (
+              <p className="rdr-readout-loading">Loading…</p>
+            ) : error ? (
+              <p className="rdr-readout-error">{error}</p>
+            ) : (
+              <>
+                <p className="rdr-count">{displayCount}</p>
+                <p className="rdr-readout-copy">
+                  {count === 0
+                    ? 'No one yet.'
+                    : count === 1
+                      ? 'person has a crush on you'
+                      : 'people have a crush on you'}
+                </p>
+                {overflow > 0 && <p className="rdr-overflow">+{overflow} more not shown</p>}
+              </>
+            )}
           </div>
-
-          {hintData.unlocked ? (
-            <div className="p-4 rounded-2xl bg-heart-purple/10 border border-heart-purple/30 text-center space-y-2 animate-in zoom-in-95">
-               <p className="text-[10px] text-heart-purple font-bold uppercase tracking-tighter">Your current hint:</p>
-               <p className="text-sm text-white font-medium italic">"{hintData.hint}"</p>
-               {hintData.next_available_at && (
-                 <p className="text-[9px] text-muted pt-2 border-t border-white/5">
-                   Next hint available: {new Date(hintData.next_available_at).toLocaleDateString()}
-                 </p>
-               )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <p className="text-xs text-muted leading-relaxed">
-                Unlock a mysterious detail about one of your admirers. Is it their location? Their username? Find out now.
-              </p>
-              <button
-                onClick={handleUnlockHint}
-                disabled={unlocking || (profile?.coins ?? 0) < HINT_COST}
-                className="btn-primary w-full !py-2.5 text-xs shadow-glow-purple flex items-center justify-center gap-2"
-              >
-                <span>{unlocking ? 'Unlocking...' : `Unlock for ${HINT_COST} Coins`}</span>
-                <span className="text-lg">✨</span>
-              </button>
-              {(profile?.coins ?? 0) < HINT_COST && (
-                <p className="text-center text-[10px] text-heart-red font-bold animate-pulse">Need {HINT_COST - (profile?.coins ?? 0)} more coins!</p>
-              )}
-            </div>
-          )}
         </section>
-      )}
 
-      <div className="flex flex-col items-center gap-3">
-        <Link to="/dashboard" className="btn-primary w-full text-center">
-          💌 Set or change your crush
-        </Link>
+        {/* Proximity hit — rings while the radar is on and an admirer is near */}
+        {nearbyCount > 0 && (
+          <section className="rdr-alert" role="status">
+            <span className="rdr-alert-icon" aria-hidden="true">
+              <i />
+              <span>💘</span>
+            </span>
+            <div className="rdr-alert-copy">
+              <p className="rdr-alert-title">
+                {nearbyCount === 1
+                  ? 'Your secret admirer is nearby!'
+                  : `${nearbyCount} secret admirers are nearby!`}
+              </p>
+              <p className="rdr-alert-sub">Within 500 m right now — still scanning.</p>
+            </div>
+            <button
+              type="button"
+              onClick={stopRinging}
+              aria-label="Stop the ring"
+              className="rdr-alert-close"
+            >
+              ✕
+            </button>
+          </section>
+        )}
+
+        {proximityError && <p className="rdr-error">{proximityError}</p>}
+
+        {/* Mystery Hint Section */}
+        {hasAdmirers && (
+          <section className="rdr-hint" aria-labelledby="rdr-hint-title">
+            <header className="rdr-hint-head">
+              <div>
+                <p className="rdr-kicker">Mystery hint</p>
+                <h2 id="rdr-hint-title">One clue a week</h2>
+              </div>
+              <span className="rdr-hint-badge">Once a week</span>
+            </header>
+
+            {hintData.unlocked ? (
+              <div className="rdr-hint-revealed">
+                <p className="rdr-hint-label">Your current hint</p>
+                <p className="rdr-hint-quote">“{hintData.hint}”</p>
+                {hintData.next_available_at && (
+                  <p className="rdr-hint-next">
+                    Next hint available {new Date(hintData.next_available_at).toLocaleDateString()}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
+                <p className="rdr-hint-copy">
+                  Unlock a mysterious detail about one of your admirers. Is it their location?
+                  Their username? Find out now.
+                </p>
+                <div className="rdr-hint-actions">
+                  <button
+                    type="button"
+                    onClick={handleUnlockHint}
+                    disabled={unlocking || (profile?.coins ?? 0) < HINT_COST}
+                    className="rdr-btn rdr-btn--gold rdr-btn--wide"
+                  >
+                    {unlocking ? 'Unlocking…' : `Unlock for ${HINT_COST} coins`}
+                  </button>
+                  <span className="rdr-hint-balance">
+                    {(profile?.coins ?? 0).toLocaleString()} 🪙 in your purse
+                  </span>
+                </div>
+                {(profile?.coins ?? 0) < HINT_COST && (
+                  <p className="rdr-hint-short">
+                    Need {HINT_COST - (profile?.coins ?? 0)} more coins for this clue.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        <div className="rdr-actions">
+          <Link to="/dashboard" className="rdr-btn rdr-btn--gold rdr-btn--wide">
+            💌 Set or change your crush
+          </Link>
+        </div>
       </div>
     </div>
   )

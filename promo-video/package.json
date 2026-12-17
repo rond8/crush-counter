@@ -1,0 +1,25 @@
+{
+  "name": "crush-counter-promo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "render": "remotion render src/index.jsx TourVideo out/tour.mp4 --browser-executable=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --overwrite",
+    "render:november": "remotion render src/index.jsx NovemberTeaser out/november-teaser.mp4 --crf=18 --browser-executable=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --overwrite",
+    "still:story": "remotion still src/index.jsx NovemberTeaser out/november-story.png --frame=190 --browser-executable=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --overwrite",
+    "still:square": "remotion still src/index.jsx NovemberSquare out/november-square.png --frame=190 --browser-executable=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --overwrite",
+    "render:promo": "remotion render src/index.jsx NovemberPromo out/november-promo.mp4 --crf=18 --browser-executable=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --overwrite",
+    "still:promo-poster": "remotion still src/index.jsx NovemberPoster out/november-promo-poster.png --browser-executable=\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --overwrite"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.0"
+  },
+  "devDependencies": {
+    "@remotion/cli": "^4.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true
+  }
+}

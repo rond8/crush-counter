@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 64" width="512" height="64" shape-rendering="crispEdges">
+  <!-- Frame 1 (x: 0) -->
+  <g transform="translate(0, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <!-- Tail -->
+    <path d="M 44 48 Q 52 42 50 34 C 48 30 42 32 44 38 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <!-- Body -->
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <!-- Paws -->
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <!-- Ears -->
+    <path d="M 18 24 L 10 8 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 18 22 L 14 12 L 23 18 Z" fill="#ffb3d9" />
+    <path d="M 46 24 L 54 8 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 46 22 L 50 12 L 41 18 Z" fill="#ffb3d9" />
+    <!-- Head -->
+    <circle cx="32" cy="26" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <!-- Cheeks -->
+    <circle cx="20" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <circle cx="44" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <!-- Big Anime Eyes -->
+    <ellipse cx="25" cy="24" rx="4" ry="5" fill="#201035" />
+    <circle cx="24" cy="22" r="1.8" fill="#ffffff" />
+    <circle cx="26" cy="25" r="0.9" fill="#ffffff" />
+    <ellipse cx="39" cy="24" rx="4" ry="5" fill="#201035" />
+    <circle cx="38" cy="22" r="1.8" fill="#ffffff" />
+    <circle cx="40" cy="25" r="0.9" fill="#ffffff" />
+    <!-- Mouth & Nose -->
+    <path d="M 32 28 L 31 29 L 33 29 Z" fill="#331c4f" />
+    <path d="M 30 31 Q 32 33 34 31" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Frame 2 (x: 64) - Tail sway right -->
+  <g transform="translate(64, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <!-- Tail Swayed -->
+    <path d="M 44 48 Q 54 40 54 30 C 50 28 46 32 46 38 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <!-- Body -->
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <!-- Ears -->
+    <path d="M 18 24 L 9 7 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 18 22 L 13 11 L 23 18 Z" fill="#ffb3d9" />
+    <path d="M 46 24 L 55 9 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 46 22 L 51 13 L 41 18 Z" fill="#ffb3d9" />
+    <!-- Head -->
+    <circle cx="32" cy="26" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <circle cx="20" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <circle cx="44" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <!-- Eyes -->
+    <ellipse cx="25" cy="24" rx="4" ry="5" fill="#201035" />
+    <circle cx="24" cy="22" r="1.8" fill="#ffffff" />
+    <circle cx="26" cy="25" r="0.9" fill="#ffffff" />
+    <ellipse cx="39" cy="24" rx="4" ry="5" fill="#201035" />
+    <circle cx="38" cy="22" r="1.8" fill="#ffffff" />
+    <circle cx="40" cy="25" r="0.9" fill="#ffffff" />
+    <path d="M 32 28 L 31 29 L 33 29 Z" fill="#331c4f" />
+    <path d="M 30 31 Q 32 33 34 31" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Frame 3 (x: 128) - Happy Blink -->
+  <g transform="translate(128, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <path d="M 44 48 Q 54 38 52 28 C 48 26 44 30 44 36 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <path d="M 18 24 L 10 8 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 18 22 L 14 12 L 23 18 Z" fill="#ffb3d9" />
+    <path d="M 46 24 L 54 8 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 46 22 L 50 12 L 41 18 Z" fill="#ffb3d9" />
+    <circle cx="32" cy="27" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <circle cx="20" cy="31" r="3" fill="#ff99ca" opacity="0.8" />
+    <circle cx="44" cy="31" r="3" fill="#ff99ca" opacity="0.8" />
+    <!-- Happy Eye Arcs ^_^ -->
+    <path d="M 21 25 Q 25 20 29 25" fill="none" stroke="#201035" stroke-width="2.5" stroke-linecap="round" />
+    <path d="M 35 25 Q 39 20 43 25" fill="none" stroke="#201035" stroke-width="2.5" stroke-linecap="round" />
+    <path d="M 32 29 L 31 30 L 33 30 Z" fill="#331c4f" />
+    <path d="M 29 32 Q 32 35 35 32" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Frame 4 (x: 192) - Head Tilt Left -->
+  <g transform="translate(192, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <path d="M 44 48 Q 50 40 48 32 C 44 30 42 34 44 38 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <g transform="rotate(-4 32 26)">
+      <path d="M 18 24 L 10 8 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+      <path d="M 18 22 L 14 12 L 23 18 Z" fill="#ffb3d9" />
+      <path d="M 46 24 L 54 8 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+      <path d="M 46 22 L 50 12 L 41 18 Z" fill="#ffb3d9" />
+      <circle cx="32" cy="26" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+      <circle cx="20" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+      <circle cx="44" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+      <ellipse cx="25" cy="24" rx="4" ry="5" fill="#201035" />
+      <circle cx="24" cy="22" r="1.8" fill="#ffffff" />
+      <circle cx="26" cy="25" r="0.9" fill="#ffffff" />
+      <ellipse cx="39" cy="24" rx="4" ry="5" fill="#201035" />
+      <circle cx="38" cy="22" r="1.8" fill="#ffffff" />
+      <circle cx="40" cy="25" r="0.9" fill="#ffffff" />
+      <path d="M 32 28 L 31 29 L 33 29 Z" fill="#331c4f" />
+      <path d="M 30 31 Q 32 33 34 31" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+    </g>
+  </g>
+
+  <!-- Frame 5 (x: 256) - Tail High & Ears Up -->
+  <g transform="translate(256, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <path d="M 44 48 Q 56 36 50 24 C 44 24 42 30 44 38 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <path d="M 18 24 L 8 6 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 18 22 L 12 10 L 23 18 Z" fill="#ffb3d9" />
+    <path d="M 46 24 L 56 6 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 46 22 L 52 10 L 41 18 Z" fill="#ffb3d9" />
+    <circle cx="32" cy="25" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <circle cx="20" cy="29" r="3" fill="#ff99ca" opacity="0.7" />
+    <circle cx="44" cy="29" r="3" fill="#ff99ca" opacity="0.7" />
+    <ellipse cx="25" cy="23" rx="4" ry="5" fill="#201035" />
+    <circle cx="24" cy="21" r="1.8" fill="#ffffff" />
+    <circle cx="26" cy="24" r="0.9" fill="#ffffff" />
+    <ellipse cx="39" cy="23" rx="4" ry="5" fill="#201035" />
+    <circle cx="38" cy="21" r="1.8" fill="#ffffff" />
+    <circle cx="40" cy="24" r="0.9" fill="#ffffff" />
+    <path d="M 32 27 L 31 28 L 33 28 Z" fill="#331c4f" />
+    <path d="M 30 30 Q 32 32 34 30" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Frame 6 (x: 320) - Head Tilt Right -->
+  <g transform="translate(320, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <path d="M 44 48 Q 52 40 48 32 C 44 30 42 34 44 38 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <g transform="rotate(4 32 26)">
+      <path d="M 18 24 L 10 8 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+      <path d="M 18 22 L 14 12 L 23 18 Z" fill="#ffb3d9" />
+      <path d="M 46 24 L 54 8 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+      <path d="M 46 22 L 50 12 L 41 18 Z" fill="#ffb3d9" />
+      <circle cx="32" cy="26" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+      <circle cx="20" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+      <circle cx="44" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+      <ellipse cx="25" cy="24" rx="4" ry="5" fill="#201035" />
+      <circle cx="24" cy="22" r="1.8" fill="#ffffff" />
+      <circle cx="26" cy="25" r="0.9" fill="#ffffff" />
+      <ellipse cx="39" cy="24" rx="4" ry="5" fill="#201035" />
+      <circle cx="38" cy="22" r="1.8" fill="#ffffff" />
+      <circle cx="40" cy="25" r="0.9" fill="#ffffff" />
+      <path d="M 32 28 L 31 29 L 33 29 Z" fill="#331c4f" />
+      <path d="M 30 31 Q 32 33 34 31" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+    </g>
+  </g>
+
+  <!-- Frame 7 (x: 384) - Wink Eye -->
+  <g transform="translate(384, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <path d="M 44 48 Q 52 42 50 34 C 48 30 42 32 44 38 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <path d="M 18 24 L 10 8 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 18 22 L 14 12 L 23 18 Z" fill="#ffb3d9" />
+    <path d="M 46 24 L 54 8 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 46 22 L 50 12 L 41 18 Z" fill="#ffb3d9" />
+    <circle cx="32" cy="26" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <circle cx="20" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <circle cx="44" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <!-- Wink Left Eye -->
+    <path d="M 21 24 Q 25 20 29 24" fill="none" stroke="#201035" stroke-width="2.5" stroke-linecap="round" />
+    <!-- Open Right Eye -->
+    <ellipse cx="39" cy="24" rx="4" ry="5" fill="#201035" />
+    <circle cx="38" cy="22" r="1.8" fill="#ffffff" />
+    <circle cx="40" cy="25" r="0.9" fill="#ffffff" />
+    <path d="M 32 28 L 31 29 L 33 29 Z" fill="#331c4f" />
+    <path d="M 30 31 Q 32 33 34 31" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Frame 8 (x: 448) - Cheerful Finish -->
+  <g transform="translate(448, 0)">
+    <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.25)" />
+    <path d="M 44 48 Q 52 42 50 34 C 48 30 42 32 44 38 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="46" rx="14" ry="12" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <ellipse cx="32" cy="47" rx="8" ry="7" fill="#f5e6ff" />
+    <ellipse cx="24" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <ellipse cx="40" cy="56" rx="4" ry="3" fill="#f5e6ff" stroke="#331c4f" stroke-width="1.5" />
+    <path d="M 18 24 L 10 8 L 26 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 18 22 L 14 12 L 23 18 Z" fill="#ffb3d9" />
+    <path d="M 46 24 L 54 8 L 38 18 Z" fill="#b482e8" stroke="#331c4f" stroke-width="2" />
+    <path d="M 46 22 L 50 12 L 41 18 Z" fill="#ffb3d9" />
+    <circle cx="32" cy="26" r="15" fill="#c084f5" stroke="#331c4f" stroke-width="2" />
+    <circle cx="20" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <circle cx="44" cy="30" r="3" fill="#ff99ca" opacity="0.7" />
+    <ellipse cx="25" cy="24" rx="4" ry="5" fill="#201035" />
+    <circle cx="24" cy="22" r="1.8" fill="#ffffff" />
+    <circle cx="26" cy="25" r="0.9" fill="#ffffff" />
+    <ellipse cx="39" cy="24" rx="4" ry="5" fill="#201035" />
+    <circle cx="38" cy="22" r="1.8" fill="#ffffff" />
+    <circle cx="40" cy="25" r="0.9" fill="#ffffff" />
+    <path d="M 32 28 L 31 29 L 33 29 Z" fill="#331c4f" />
+    <path d="M 30 31 Q 32 33 34 31" fill="none" stroke="#331c4f" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+</svg>

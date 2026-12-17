@@ -34,3 +34,16 @@ export async function reportUser(username, reason, details) {
   })
   if (error) throw error
 }
+
+/**
+ * Report a Living Flag. The server hides the flag automatically once it
+ * reaches 3 unique reports.
+ */
+export async function reportFlag(flagId, reason, details) {
+  const { error } = await supabase.rpc('report_flag', {
+    p_flag_id: flagId,
+    p_reason: reason,
+    p_details: details?.trim() || null,
+  })
+  if (error) throw error
+}

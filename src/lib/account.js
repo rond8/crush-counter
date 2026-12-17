@@ -26,6 +26,17 @@ export async function deleteMyAccount(userId) {
       const paths = files.map((f) => `${userId}/${f.name}`)
       await supabase.storage.from('avatars').remove(paths)
     }
+
+    // Whisper images live outside Postgres, so clear them before the
+    // account's rows cascade away and their paths are no longer available.
+    while (true) {
+      const { data: files, error: listError } = await supabase.storage.from('whisper-photos').list(userId, { limit: 1000, offset: 0 })
+      if (listError) break
+      if (!files?.length) break
+      const { error: removeError } = await supabase.storage.from('whisper-photos').remove(files.map((file) => `${userId}/${file.name}`))
+      if (removeError) break
+      if (files.length < 1000) break
+    }
   }
 
   const { error } = await supabase.rpc('delete_my_account')

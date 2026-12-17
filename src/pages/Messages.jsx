@@ -19,6 +19,7 @@ import ReportModal from '../components/ReportModal'
 import ConfirmModal from '../components/ConfirmModal'
 import UsernameSearchInput from '../components/UsernameSearchInput'
 import ImageModal from '../components/ImageModal'
+import FlagBadge from '../components/FlagBadge'
 
 const BODY_MAX = 500
 
@@ -68,10 +69,25 @@ function buildConversations(received, sent, myCrush, pinnedUsernames) {
   const list = Array.from(map.values()).map((c) => {
     c.messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
     c.lastMessage = c.messages[c.messages.length - 1] || null
+
+    const latestIncoming = [...c.messages].reverse().find((m) => m.direction === 'in')
+    c.flagScore = latestIncoming?.sender_flag_score ?? 50
+    c.flagColor = latestIncoming?.sender_flag_color
+    c.isPriority = c.messages.some((m) => m.direction === 'in' && m.is_priority)
     return c
   })
 
+  // Priority Sword threads first, and inside them green-flag senders rise
+  // above red-flag senders. Everything else stays newest-first.
+  const priorityRank = (c) => {
+    if (!c.isPriority) return 2
+    return c.flagScore >= 61 ? 0 : 1
+  }
+
   list.sort((a, b) => {
+    const rankDiff = priorityRank(a) - priorityRank(b)
+    if (rankDiff !== 0) return rankDiff
+
     const at = a.lastMessage ? new Date(a.lastMessage.created_at).getTime() : 0
     const bt = b.lastMessage ? new Date(b.lastMessage.created_at).getTime() : 0
     return bt - at
@@ -320,8 +336,19 @@ export default function Messages() {
                   </div>
 
                   <div className="flex-1 min-w-0 text-left">
-                    <div className="flex justify-between items-baseline mb-0.5">
-                      <span className={`text-sm truncate ${c.unread > 0 ? 'font-black text-ink' : 'font-bold text-ink/80'}`}>{c.label}</span>
+                    <div className="flex justify-between items-center gap-2 mb-0.5">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <span className={`text-sm truncate ${c.unread > 0 ? 'font-black text-ink' : 'font-bold text-ink/80'}`}>{c.label}</span>
+                        <FlagBadge score={c.flagScore} color={c.flagColor} size="xs" />
+                        {c.isPriority && (
+                          <span
+                            className="text-[9px] font-black text-amber-300 bg-amber-400/10 border border-amber-400/25 rounded px-1 py-0.5 shrink-0"
+                            title="Priority sword message"
+                          >
+                            ⚔️
+                          </span>
+                        )}
+                      </span>
                       <span className="text-[10px] text-muted font-medium shrink-0 ml-2">{c.lastMessage ? timeAgo(c.lastMessage.created_at) : ''}</span>
                     </div>
                     <p className={`text-xs truncate ${c.unread > 0 ? 'font-bold text-ink' : 'text-muted'}`}>
@@ -354,7 +381,15 @@ export default function Messages() {
               {activeConvo.isAnon ? '❤️' : activeConvo.username[0].toUpperCase()}
             </div>
             <div className="min-w-0">
-               <h1 className="text-sm font-bold text-ink truncate leading-none mb-1">{activeConvo.label}</h1>
+               <h1 className="text-sm font-bold text-ink truncate leading-none mb-1 flex items-center gap-1.5">
+                 <span className="truncate">{activeConvo.label}</span>
+                 <FlagBadge score={activeConvo.flagScore} color={activeConvo.flagColor} size="xs" />
+                 {activeConvo.isPriority && (
+                   <span className="text-[9px] font-black text-amber-300 bg-amber-400/10 border border-amber-400/25 rounded px-1 py-0.5 shrink-0">
+                     ⚔️ Priority
+                   </span>
+                 )}
+               </h1>
                <p className="text-[10px] text-muted font-medium">{activeConvo.isAnon ? 'Anonymous Sender' : 'Online'}</p>
             </div>
           </div>
@@ -378,6 +413,12 @@ export default function Messages() {
                   <div className={`group relative max-w-[85%] px-4 py-2.5 shadow-sm transition-all
                     ${isMine ? 'bg-heart-purple text-white rounded-2xl rounded-tr-none' : 'bg-midnight-surface text-ink border border-midnight-border rounded-2xl rounded-tl-none'}
                   `}>
+                    {!isMine && m.is_priority && (
+                      <div className="mb-1.5 flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wide text-amber-300">
+                        <FlagBadge score={m.sender_flag_score ?? 50} color={m.sender_flag_color} size="xs" />
+                        <span>⚔️ Priority · {Math.round(m.sender_flag_score ?? 50)}% Green Flag</span>
+                      </div>
+                    )}
                     {parentMsg && (
                       <div className="mb-2 p-2 bg-black/10 rounded-lg text-[10px] border-l-2 border-white/20 italic line-clamp-2">
                         {parentMsg.body}

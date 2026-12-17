@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { useAuth } from '../context/AuthContext'
 import { getShopItems, buyShopItemWithCoins } from '../lib/shop'
-import { purchaseCoins } from '../lib/purchases'
+import { getCoinProductDetails, purchaseCoins } from '../lib/purchases'
 import { ITEM_INFO } from '../lib/items'
 
 const IAP_PRODUCT_IDS = {
@@ -21,6 +21,7 @@ export default function Shop() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [buyingKey, setBuyingKey] = useState(null)
+  const [coinProduct, setCoinProduct] = useState(null)
 
   const isNative = Capacitor.isNativePlatform()
 
@@ -34,6 +35,19 @@ export default function Shop() {
       .catch((err) => setError(err.message || 'Could not load the shop.'))
       .finally(() => setLoading(false))
   }, [refresh])
+
+  useEffect(() => {
+    if (!isNative) return
+    getCoinProductDetails()
+      .then(setCoinProduct)
+      .catch((err) => setError(err.message || 'Could not load the coin pack.'))
+  }, [isNative])
+
+  useEffect(() => {
+    const handleCoinsPurchased = () => refreshProfile()
+    window.addEventListener('crush-counter:coins-purchased', handleCoinsPurchased)
+    return () => window.removeEventListener('crush-counter:coins-purchased', handleCoinsPurchased)
+  }, [refreshProfile])
 
   const handleBuyWithCoins = async (itemType) => {
     setError('')
@@ -55,9 +69,8 @@ export default function Shop() {
     setSuccess('')
     setBuyingKey('refill:100')
     try {
-      await purchaseCoins('100coin')
-      // Approval handler in purchases.js will call grant_coins
-      setSuccess('Redirecting to Google Play Store...')
+      await purchaseCoins('coins_100')
+      setSuccess('Google Play purchase started. Your coins will appear after payment is confirmed.')
     } catch (err) {
       setError(err.message || 'Could not initiate purchase.')
     } finally {
@@ -104,15 +117,17 @@ export default function Shop() {
                    🪙
                 </div>
                 <div>
-                   <h3 className="text-sm font-black text-ink">50 Gold Coins</h3>
+                   <h3 className="text-sm font-black text-ink">100 Gold Coins</h3>
                    <p className="text-[10px] text-muted">One-time purchase via Google Play</p>
                 </div>
              </div>
              <button
                onClick={handleRefillCoins}
+               disabled={!coinProduct || buyingKey === 'refill:100'}
+               aria-label="Buy 100 coins with Google Play"
                className="btn-primary !bg-amber-500 hover:!bg-amber-600 !py-2 !px-6 text-xs font-black shadow-lg shadow-amber-500/20"
              >
-               {buyingKey === 'refill:100' ? '...' : 'BUY PACK'}
+               {buyingKey === 'refill:100' ? '...' : coinProduct ? `BUY · ${coinProduct.formattedPrice}` : 'LOADING...'}
              </button>
           </div>
         </section>

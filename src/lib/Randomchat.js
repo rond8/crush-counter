@@ -42,10 +42,52 @@ export async function sendRandomChatMessage(sessionId, body) {
   if (error) throw error
 }
 
+export async function sendRandomChatReply(sessionId, body, replyToId) {
+  const { error } = await supabase.rpc('send_random_chat_reply', {
+    p_session_id: sessionId,
+    p_body: body,
+    p_reply_to_id: replyToId,
+  })
+  if (error) throw error
+}
+
 export async function getRandomChatMessages(sessionId) {
   const { data, error } = await supabase.rpc('get_random_chat_messages', { p_session_id: sessionId })
   if (error) throw error
   return data ?? []
+}
+
+export async function getRandomChatMessageMeta(sessionId) {
+  const { data, error } = await supabase.rpc('get_random_chat_message_meta', { p_session_id: sessionId })
+  if (error) throw error
+  return data ?? []
+}
+
+export async function toggleRandomChatReaction(sessionId, messageId, reaction) {
+  const { error } = await supabase.rpc('toggle_random_chat_message_reaction', {
+    p_session_id: sessionId,
+    p_message_id: messageId,
+    p_reaction: reaction,
+  })
+  if (error) throw error
+}
+
+export async function requestRandomChatTopic(sessionId) {
+  const { data, error } = await supabase.rpc('request_random_chat_topic', { p_session_id: sessionId })
+  if (error) throw error
+  return Array.isArray(data) ? data[0] : data
+}
+
+export async function getRandomChatTopic(sessionId) {
+  const { data, error } = await supabase.rpc('get_random_chat_topic', { p_session_id: sessionId })
+  if (error) throw error
+  return Array.isArray(data) ? data[0] : data
+}
+
+export async function getRandomChatFlagScore(sessionId) {
+  const { data, error } = await supabase.rpc('get_random_chat_flag_score', { p_session_id: sessionId })
+  if (error) throw error
+  return Array.isArray(data) ? data[0] : data
 }
 
 /**
@@ -65,6 +107,17 @@ export async function getRandomChatStatus(sessionId) {
   const { data, error } = await supabase.rpc('get_random_chat_status', { p_session_id: sessionId })
   if (error) throw error
   return data?.[0] ?? { ended: false, ended_by_me: false }
+}
+
+/** Send an anonymous Living Flag to the other participant in a live session. */
+export async function sendRandomChatFlag(sessionId, type, tag) {
+  const { data, error } = await supabase.rpc('send_random_chat_flag', {
+    p_session_id: sessionId,
+    p_type: type,
+    p_tag: tag,
+  })
+  if (error) throw error
+  return Array.isArray(data) ? data[0] : data
 }
 
 export async function sendGroupMessage(body) {

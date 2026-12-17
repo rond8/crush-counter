@@ -1,5 +1,5 @@
 const CONTACT_EMAIL = 'rondosio8@gmail.com'
-const EFFECTIVE_DATE = '2026-07-12'
+const EFFECTIVE_DATE = '2026-09-28'
 
 function Section({ title, children }) {
   return (
@@ -34,6 +34,12 @@ export default function PrivacyPolicy() {
             <li>The time spent on the Application</li>
             <li>The operating system you use</li>
           </ul>
+          <p>
+            When signed-in users search Whispers, the Application counts individual search
+            words to show popular terms. It stores daily aggregate word counts only; it does
+            not retain the full search phrase or associate those counts with an account.
+            Aggregate search terms are kept for up to 90 days.
+          </p>
         </Section>
 
         <Section title="Cookies and Tracking Technologies">

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="80" x2="940" y2="980" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#331A4E"/>
+      <stop offset="0.5" stop-color="#1F1130"/>
+      <stop offset="1" stop-color="#120A1D"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.47" r="0.52">
+      <stop offset="0" stop-color="#B57BFF" stop-opacity="0.45"/>
+      <stop offset="0.55" stop-color="#8B5CF6" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="heart" x1="0.42" y1="0.02" x2="0.62" y2="1">
+      <stop offset="0" stop-color="#FFA3DA"/>
+      <stop offset="0.3" stop-color="#EE7DF5"/>
+      <stop offset="0.65" stop-color="#B366FA"/>
+      <stop offset="1" stop-color="#7E44E4"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="140" y1="180" x2="900" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFB8DF"/>
+      <stop offset="0.52" stop-color="#C77DFF"/>
+      <stop offset="1" stop-color="#7648DA"/>
+    </linearGradient>
+    <radialGradient id="gloss" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+    <path id="hp" d="M50 88.49C50 63.35 70.35 43 95.5 43C114 43 130 54 137 70C144 54 160 43 178.5 43C203.65 43 224 63.35 224 88.49C224 130 137 190 137 190C137 190 50 130 50 88.49Z"/>
+    <clipPath id="hclip"><use href="#hp"/></clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <circle cx="512" cy="484" r="500" fill="url(#glow)"/>
+
+  <!-- counter arc: 245deg sweep, opening across the top right -->
+  <circle cx="512" cy="512" r="386" fill="none" stroke="url(#ring)" stroke-width="26"
+          stroke-linecap="round" stroke-dasharray="1651 774" transform="rotate(8 512 512)" opacity="0.95"/>
+
+  <!-- heart -->
+  <g transform="translate(512 528) scale(3.02) translate(-137 -116.5)">
+    <g filter="url(#soft)" opacity="0.3">
+      <use href="#hp" fill="#6A2FA8"/>
+    </g>
+    <use href="#hp" fill="url(#heart)"/>
+    <g clip-path="url(#hclip)">
+      <ellipse cx="98" cy="76" rx="66" ry="46" fill="url(#gloss)" transform="rotate(-26 98 76)"/>
+      <ellipse cx="164" cy="150" rx="80" ry="58" fill="#FFFFFF" opacity="0.07" transform="rotate(-20 164 150)"/>
+    </g>
+  </g>
+</svg>

@@ -14,6 +14,8 @@ create table if not exists profiles (
   username text unique not null check (username = lower(username)),
   display_name text,
   avatar_url text,
+  cover_url text,
+  cover_type text check (cover_type is null or cover_type in ('photo', 'flag')),
   gender text,
   relationship_status text,
   age integer check (age is null or (age >= 18 and age <= 120)),
@@ -26,6 +28,8 @@ create table if not exists profiles (
 -- If you're running this on a project that already has a profiles
 -- table from an earlier version of this schema, these fill in the gaps:
 alter table profiles add column if not exists avatar_url text;
+alter table profiles add column if not exists cover_url text;
+alter table profiles add column if not exists cover_type text check (cover_type is null or cover_type in ('photo', 'flag'));
 alter table profiles add column if not exists gender text;
 alter table profiles add column if not exists relationship_status text;
 alter table profiles add column if not exists age integer;
@@ -89,6 +93,28 @@ create policy "Users can update their own profile"
 insert into storage.buckets (id, name, public)
 values ('avatars', 'avatars', true)
 on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('whisper-photos', 'whisper-photos', true, 409600, array['image/webp'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Whisper photos are publicly readable" on storage.objects;
+create policy "Whisper photos are publicly readable"
+  on storage.objects for select
+  using (bucket_id = 'whisper-photos');
+
+drop policy if exists "Users can upload their own whisper photos" on storage.objects;
+create policy "Users can upload their own whisper photos"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'whisper-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "Users can delete their own whisper photos" on storage.objects;
+create policy "Users can delete their own whisper photos"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'whisper-photos' and (storage.foldername(name))[1] = auth.uid()::text);
 
 drop policy if exists "Avatar images are publicly accessible" on storage.objects;
 create policy "Avatar images are publicly accessible"
@@ -623,7 +649,13 @@ grant execute on function get_my_messages() to authenticated;
 create table if not exists inventory_items (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid references auth.users (id) on delete cascade not null,
-  item_type text not null check (item_type in ('fire', 'lighter', 'sword')),
+  item_type text not null check (item_type in (
+    'fire', 'lighter', 'sword', 'punching_gloves',
+    'star', 'arrow', 'shield', 'magnet', 'clover', 'mirror', 'spear',
+    'pettreat', 'pettoy', 'petmedicine',
+    'handshake', 'rose', 'chocolate', 'crown', 'mysterybox', 'shield_gold',
+    'coins'
+  )),
   acquired_at timestamptz not null default now(),
   used_at timestamptz
 );
@@ -642,9 +674,37 @@ create policy "Users can view their own inventory"
 revoke insert, update, delete on inventory_items from authenticated, anon;
 grant select on inventory_items to authenticated;
 
+-- ---------------------------------------------------------
+-- Punching Gloves: tap to punch another profile for 10 seconds.
+-- Each punch deals -0.5 fame (one fame per two taps).
+-- ---------------------------------------------------------
+
+create table if not exists punch_sessions (
+  id uuid primary key default gen_random_uuid(),
+  caller_id uuid references auth.users (id) on delete cascade not null,
+  target_id uuid references profiles (id) on delete cascade not null,
+  punches integer not null default 0,
+  started_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  completed boolean not null default false
+);
+
+create index if not exists punch_sessions_caller_idx on punch_sessions (caller_id);
+create index if not exists punch_sessions_target_idx on punch_sessions (target_id);
+
+alter table punch_sessions enable row level security;
+
+drop policy if exists "Callers can view their own punch sessions" on punch_sessions;
+create policy "Callers can view their own punch sessions"
+  on punch_sessions for select
+  using (auth.uid() = caller_id);
+
+revoke insert, update, delete on punch_sessions from authenticated, anon;
+grant select on punch_sessions to authenticated;
+
 -- Tunable constants, inlined directly in each function below:
 --   daily coin reward   = 10
---   spin cost           = 5 coins
+--   spin cost           = 10 coins
 --   fame boost per item = 5
 
 -- Grant the once-per-day coin reward. Safe to call every time the app
@@ -693,7 +753,7 @@ set search_path = public
 as $$
 declare
   me uuid := auth.uid();
-  spin_cost constant integer := 5;
+  spin_cost constant integer := 10;
   coin_prize constant integer := 3;
   balance integer;
   won_item text;
@@ -708,7 +768,7 @@ begin
     raise exception 'Not enough coins to spin';
   end if;
 
-  won_item := (array['fire', 'lighter', 'sword', 'coins'])[floor(random() * 4 + 1)];
+  won_item := (array['fire', 'lighter', 'sword', 'punching_gloves', 'coins'])[floor(random() * 5 + 1)];
 
   update profiles set coins = coins - spin_cost where id = me returning coins into balance;
 
@@ -791,6 +851,49 @@ create policy "Users can view their own friendships"
 
 grant select on friends to authenticated;
 
+-- One-way follows, separate from mutual friend requests.
+create table if not exists public.user_follows (
+  follower_id uuid not null references auth.users(id) on delete cascade,
+  followed_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, followed_id),
+  check (follower_id <> followed_id)
+);
+create index if not exists user_follows_followed_idx on public.user_follows (followed_id, created_at desc);
+alter table public.user_follows enable row level security;
+revoke all on public.user_follows from anon, authenticated;
+
+create or replace function public.get_follow_status(p_target_id uuid)
+returns table(is_following boolean, follower_count bigint, following_count bigint)
+language sql stable security definer set search_path = ''
+as $$
+  select
+    exists(select 1 from public.user_follows f where f.follower_id = auth.uid() and f.followed_id = p_target_id),
+    (select count(*) from public.user_follows f where f.followed_id = p_target_id),
+    (select count(*) from public.user_follows f where f.follower_id = p_target_id);
+$$;
+
+create or replace function public.toggle_follow(p_target_id uuid)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Not authenticated'; end if;
+  if p_target_id = me then raise exception 'You cannot follow yourself'; end if;
+  if not exists(select 1 from public.profiles p where p.id = p_target_id) then raise exception 'User not found'; end if;
+  if exists(select 1 from public.user_follows f where f.follower_id = me and f.followed_id = p_target_id) then
+    delete from public.user_follows f where f.follower_id = me and f.followed_id = p_target_id;
+    return false;
+  end if;
+  insert into public.user_follows(follower_id, followed_id) values (me, p_target_id) on conflict do nothing;
+  return true;
+end;
+$$;
+revoke all on function public.get_follow_status(uuid) from public, anon;
+grant execute on function public.get_follow_status(uuid) to anon, authenticated;
+revoke all on function public.toggle_follow(uuid) from public, anon;
+grant execute on function public.toggle_follow(uuid) to authenticated;
+
 -- ---------------------------------------------------------
 -- Whispers system (Secret sharing)
 -- ---------------------------------------------------------
@@ -803,8 +906,27 @@ create table if not exists whispers (
   tags text[] default '{}',
   is_anonymous boolean not null default true,
   parent_id uuid references whispers (id) on delete cascade,
+  attached_music jsonb,
+  image_path text,
   created_at timestamptz not null default now()
 );
+
+alter table whispers add column if not exists attached_music jsonb;
+alter table whispers add column if not exists image_path text;
+
+create table if not exists whisper_reposts (
+  id uuid primary key default gen_random_uuid(),
+  whisper_id uuid not null references whispers(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (whisper_id, user_id)
+);
+create index if not exists whisper_reposts_created_at_idx on whisper_reposts (created_at desc);
+alter table whisper_reposts enable row level security;
+drop policy if exists "Whisper reposts are publicly readable" on whisper_reposts;
+create policy "Whisper reposts are publicly readable" on whisper_reposts for select using (true);
+grant select on whisper_reposts to anon, authenticated;
+revoke insert, update, delete on whisper_reposts from anon, authenticated;
 
 create index if not exists whispers_user_idx on whispers (user_id);
 create index if not exists whispers_parent_idx on whispers (parent_id);
@@ -902,6 +1024,7 @@ begin
 end;
 $$;
 
+drop function if exists get_friends_list();
 create or replace function get_friends_list()
 returns table(id uuid, username text, avatar_url text, last_seen timestamptz, points integer)
 language plpgsql
@@ -946,6 +1069,7 @@ $$;
 -- Whispers functions
 -- ---------------------------------------------------------
 
+drop function if exists get_whispers_v4(text, text, uuid);
 create or replace function get_whispers_v4(p_search text default '', p_tag text default '', p_parent_id uuid default null)
 returns table(
   id uuid,
@@ -958,6 +1082,8 @@ returns table(
   like_count bigint,
   liked_by_me boolean,
   reply_count bigint,
+  attached_music jsonb,
+  image_path text,
   created_at timestamptz
 )
 language plpgsql
@@ -979,6 +1105,8 @@ begin
     (select count(*) from whisper_likes wl where wl.whisper_id = w.id) as like_count,
     case when me is null then false else exists(select 1 from whisper_likes wl2 where wl2.whisper_id = w.id and wl2.user_id = me) end as liked_by_me,
     (select count(*) from whispers r where r.parent_id = w.id) as reply_count,
+    w.attached_music,
+    w.image_path,
     w.created_at
   from whispers w
   left join profiles p on p.id = w.user_id
@@ -993,10 +1121,14 @@ $$;
 create table if not exists whisper_likes (
   whisper_id uuid references whispers(id) on delete cascade,
   user_id uuid references auth.users(id) on delete cascade,
+  created_at timestamptz,
   primary key (whisper_id, user_id)
 );
+alter table whisper_likes add column if not exists created_at timestamptz;
+create index if not exists whisper_likes_created_at_idx on whisper_likes (created_at desc);
 
 alter table whisper_likes enable row level security;
+drop policy if exists "Whisper likes are public" on whisper_likes;
 create policy "Whisper likes are public" on whisper_likes for select using (true);
 
 create or replace function like_whisper(p_whisper_id uuid)
@@ -1013,11 +1145,170 @@ begin
     delete from whisper_likes where whisper_id = p_whisper_id and user_id = me;
     return false;
   else
-    insert into whisper_likes (whisper_id, user_id) values (p_whisper_id, me);
+    insert into whisper_likes (whisper_id, user_id, created_at) values (p_whisper_id, me, now());
     return true;
   end if;
 end;
 $$;
+
+create or replace function toggle_whisper_repost(p_whisper_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  target_parent uuid;
+begin
+  if me is null then raise exception 'Not authenticated'; end if;
+  select parent_id into target_parent from whispers where id = p_whisper_id;
+  if not found then raise exception 'Whisper not found'; end if;
+  if target_parent is not null then raise exception 'Replies cannot be reposted'; end if;
+
+  if exists (select 1 from whisper_reposts where whisper_id = p_whisper_id and user_id = me) then
+    delete from whisper_reposts where whisper_id = p_whisper_id and user_id = me;
+    return false;
+  end if;
+
+  insert into whisper_reposts (whisper_id, user_id) values (p_whisper_id, me)
+  on conflict (whisper_id, user_id) do nothing;
+  return true;
+end;
+$$;
+revoke all on function toggle_whisper_repost(uuid) from public, anon;
+
+create or replace function delete_whisper_repost(p_repost_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then raise exception 'Not authenticated'; end if;
+  delete from whisper_reposts where id = p_repost_id and user_id = auth.uid();
+end;
+$$;
+revoke all on function delete_whisper_repost(uuid) from public, anon;
+
+create table if not exists whisper_search_stats (
+  term text not null,
+  searched_on date not null,
+  search_count bigint not null default 0,
+  primary key (term, searched_on)
+);
+create index if not exists whisper_search_stats_date_idx on whisper_search_stats (searched_on desc);
+alter table whisper_search_stats enable row level security;
+revoke all on whisper_search_stats from anon, authenticated;
+
+create or replace function record_whisper_search(p_query text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  search_word text;
+begin
+  if auth.uid() is null or p_query is null or char_length(trim(p_query)) < 2 then return; end if;
+  for search_word in
+    select distinct token
+    from regexp_split_to_table(left(lower(trim(p_query)), 120), '[^[:alnum:]]+') as words(token)
+    where char_length(token) between 3 and 32
+      and token not in ('about', 'after', 'again', 'also', 'and', 'are', 'but', 'for', 'from', 'how', 'into', 'its', 'not', 'our', 'that', 'the', 'their', 'then', 'there', 'these', 'they', 'this', 'those', 'too', 'was', 'what', 'when', 'where', 'which', 'who', 'with', 'you', 'your')
+  loop
+    insert into public.whisper_search_stats (term, searched_on, search_count)
+    values (search_word, (now() at time zone 'UTC')::date, 1)
+    on conflict (term, searched_on) do update
+      set search_count = public.whisper_search_stats.search_count + 1;
+  end loop;
+  delete from public.whisper_search_stats
+  where searched_on < (now() at time zone 'UTC')::date - 90;
+end;
+$$;
+revoke all on function record_whisper_search(text) from public, anon;
+grant execute on function record_whisper_search(text) to authenticated;
+
+create or replace function get_whisper_stats()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'repost_aware', true,
+    'sounds', coalesce((
+      select jsonb_agg(to_jsonb(sound_rows) order by sound_rows.usage_count desc, sound_rows.title asc)
+      from (
+        select min(w.attached_music->>'title') as title,
+          min(w.attached_music->>'artist') as artist,
+          sum(activity.repost_weight)::bigint as usage_count
+        from public.whispers w
+        cross join lateral (
+          select 1::bigint + count(*)::bigint as repost_weight
+          from public.whisper_reposts r where r.whisper_id = w.id
+        ) activity
+        where coalesce(trim(w.attached_music->>'title'), '') <> ''
+        group by lower(trim(w.attached_music->>'title')), lower(trim(coalesce(w.attached_music->>'artist', '')))
+        order by usage_count desc, lower(min(w.attached_music->>'title'))
+        limit 10
+      ) sound_rows
+    ), '[]'::jsonb),
+    'search_terms', coalesce((
+      select jsonb_agg(to_jsonb(term_rows) order by term_rows.search_count desc, term_rows.term asc)
+      from (
+        select term, sum(search_count)::bigint as search_count
+        from public.whisper_search_stats
+        where searched_on >= (now() at time zone 'UTC')::date - 29
+        group by term
+        order by search_count desc, term asc
+        limit 10
+      ) term_rows
+    ), '[]'::jsonb),
+    'top_hashtags', coalesce((
+      select jsonb_agg(to_jsonb(tag_rows) order by tag_rows.usage_count desc, tag_rows.tag asc)
+      from (
+        select lower(trim(activity.tag_value)) as tag, count(*)::bigint as usage_count
+        from (
+          select w_tags.tags_value as tag_value, w.created_at as activity_at
+          from public.whispers w, lateral unnest(w.tags) as w_tags(tags_value)
+          union all
+          select w_tags.tags_value as tag_value, r.created_at as activity_at
+          from public.whisper_reposts r
+          join public.whispers w on w.id = r.whisper_id
+          cross join lateral unnest(w.tags) as w_tags(tags_value)
+        ) activity
+        where coalesce(trim(activity.tag_value), '') <> ''
+          and (activity.activity_at >= now() - interval '24 hours' or (
+            not exists (select 1 from public.whispers recent where recent.created_at >= now() - interval '24 hours')
+            and not exists (select 1 from public.whisper_reposts recent where recent.created_at >= now() - interval '24 hours')
+          ))
+        group by lower(trim(activity.tag_value))
+        order by usage_count desc, tag asc
+        limit 10
+      ) tag_rows
+    ), '[]'::jsonb),
+    'top_reposts', coalesce((
+      select jsonb_agg(to_jsonb(repost_rows) order by repost_rows.repost_count desc, repost_rows.latest_repost_at desc)
+      from (
+        select w.id, w.body, w.is_anonymous,
+          case when w.is_anonymous then null else p.username end as author_username,
+          count(r.id)::bigint as repost_count,
+          max(r.created_at) as latest_repost_at
+        from public.whisper_reposts r
+        join public.whispers w on w.id = r.whisper_id
+        left join public.profiles p on p.id = w.user_id
+        where w.parent_id is null
+        group by w.id, p.username
+        order by repost_count desc, latest_repost_at desc
+        limit 10
+      ) repost_rows
+    ), '[]'::jsonb)
+  );
+$$;
+revoke all on function get_whisper_stats() from public, anon;
+grant execute on function get_whisper_stats() to anon, authenticated;
 
 create or replace function delete_whisper(p_whisper_id uuid)
 returns void
@@ -1026,6 +1317,10 @@ security definer
 set search_path = public
 as $$
 begin
+  if auth.uid() is null then raise exception 'Not authenticated'; end if;
+  if not exists (select 1 from whispers where id = p_whisper_id and user_id = auth.uid()) then
+    raise exception 'Only the whisper owner can delete this post';
+  end if;
   delete from whispers where id = p_whisper_id and user_id = auth.uid();
 end;
 $$;
@@ -1052,7 +1347,88 @@ grant execute on function reject_friend_request(uuid) to authenticated;
 grant execute on function get_friends_list() to authenticated;
 grant execute on function poke_user(text) to authenticated;
 grant execute on function get_whispers_v4(text, text, uuid) to anon, authenticated;
+drop function if exists public.get_whisper_feed(text, text, integer, integer);
+create function public.get_whisper_feed(
+  p_search text default '', p_tag text default '', p_limit integer default 10, p_offset integer default 0
+)
+returns table(
+  feed_entry_id uuid, id uuid, author_id uuid, body text, color text, tags text[], is_anonymous boolean,
+  author_username text, author_avatar_url text, like_count bigint,
+  liked_by_me boolean, reply_count bigint, attached_music jsonb,
+  image_path text, created_at timestamptz, is_repost boolean,
+  reposted_by_username text, reposted_by_avatar_url text, reposted_by_me boolean,
+  repost_count bigint, is_my_repost_entry boolean
+)
+language sql stable security definer set search_path = ''
+as $$
+  with feed_items as (
+    select w.id as feed_entry_id, w.id as whisper_id, false as is_repost, null::uuid as reposter_id, w.created_at as feed_created_at
+    from public.whispers w where w.parent_id is null
+    union all
+    select r.id as feed_entry_id, r.whisper_id, true as is_repost, r.user_id as reposter_id, r.created_at as feed_created_at
+    from public.whisper_reposts r
+    join public.whispers original on original.id = r.whisper_id
+    where original.parent_id is null
+      and (r.user_id = auth.uid() or original.user_id = auth.uid() or exists (
+        select 1 from public.user_follows followed
+        where followed.follower_id = auth.uid() and followed.followed_id = r.user_id
+      ))
+  )
+  select f.feed_entry_id, w.id, w.user_id, w.body, w.color, w.tags, w.is_anonymous,
+    case when w.is_anonymous then null else p.username end,
+    case when w.is_anonymous then null else p.avatar_url end,
+    likes.total,
+    case when auth.uid() is null then false else exists (
+      select 1 from public.whisper_likes mine
+      where mine.whisper_id = w.id and mine.user_id = auth.uid()
+    ) end,
+    replies.total, w.attached_music, w.image_path, f.feed_created_at, f.is_repost,
+    case when f.is_repost then reposter.username else null end,
+    case when f.is_repost then reposter.avatar_url else null end,
+    case when auth.uid() is null then false else exists (
+      select 1 from public.whisper_reposts mine
+      where mine.whisper_id = w.id and mine.user_id = auth.uid()
+    ) end,
+    reposts.total, f.is_repost and f.reposter_id = auth.uid()
+  from feed_items f
+  join public.whispers w on w.id = f.whisper_id
+  left join public.profiles p on p.id = w.user_id
+  left join public.profiles reposter on reposter.id = f.reposter_id
+  cross join lateral (
+    select count(*)::bigint as total from public.whisper_likes wl where wl.whisper_id = w.id
+  ) likes
+  cross join lateral (
+    select count(*)::bigint as total from public.whispers r where r.parent_id = w.id
+  ) replies
+  cross join lateral (
+    select count(*)::bigint as total from public.whisper_reposts r where r.whisper_id = w.id
+  ) reposts
+  cross join lateral (
+    select coalesce(sum(tag_scores.weight), 0)::bigint as total
+    from (
+      select liked_tags.tag, count(*) as weight
+      from public.whispers liked
+      join public.whisper_likes viewer_likes on viewer_likes.whisper_id = liked.id
+      cross join lateral unnest(liked.tags) as liked_tags(tag)
+      where viewer_likes.user_id = auth.uid()
+      group by liked_tags.tag
+    ) tag_scores
+    where tag_scores.tag = any(w.tags)
+  ) affinity
+  where w.parent_id is null
+    and (coalesce(trim(p_search), '') = '' or w.body ilike '%' || trim(p_search) || '%'
+      or (not w.is_anonymous and p.username ilike '%' || trim(p_search) || '%'))
+    and (coalesce(trim(p_tag), '') = '' or lower(trim(p_tag)) = any(w.tags))
+  order by ((1 + likes.total * 2 + replies.total * 3 + reposts.total * 2 + affinity.total * 4)::numeric
+    / power(extract(epoch from (now() - f.feed_created_at)) / 3600.0 + 2, 1.35)) desc,
+    f.feed_created_at desc, f.feed_entry_id desc
+  limit greatest(1, least(coalesce(p_limit, 10), 30))
+  offset greatest(coalesce(p_offset, 0), 0);
+$$;
+grant execute on function public.get_whisper_feed(text, text, integer, integer) to anon, authenticated;
 grant execute on function like_whisper(uuid) to authenticated;
+grant execute on function toggle_whisper_repost(uuid) to authenticated;
+grant execute on function delete_whisper_repost(uuid) to authenticated;
 grant execute on function delete_whisper(uuid) to authenticated;
 grant execute on function report_whisper(uuid, text, text) to authenticated;
 
@@ -1156,6 +1532,127 @@ begin
 end;
 $$;
 
+-- Use a 'punching_gloves' item: starts a 10-second punch session against
+-- another profile. Each punch during the session deals -0.5 fame to the
+-- target (one fame per two taps). Consumes one glove from the caller's
+-- inventory.
+create or replace function use_punching_gloves(p_item_id uuid, p_target_username text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  clean_target text := lower(trim(p_target_username));
+  target_id uuid;
+  new_session uuid;
+begin
+  if me is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  if clean_target = '' then
+    raise exception 'Username required';
+  end if;
+
+  select id into target_id from profiles where username = clean_target;
+  if target_id is null then
+    raise exception 'That username does not exist';
+  end if;
+  if target_id = me then
+    raise exception 'You cannot punch yourself';
+  end if;
+
+  -- Consume one unused glove.
+  update inventory_items
+  set used_at = now()
+  where id = p_item_id and owner_id = me and item_type = 'punching_gloves' and used_at is null;
+
+  if not found then
+    raise exception 'Punching Gloves not found or already used';
+  end if;
+
+  insert into punch_sessions (caller_id, target_id, expires_at)
+  values (me, target_id, now() + interval '10 seconds')
+  returning id into new_session;
+
+  -- Anonymous heads-up for the target.
+  insert into notifications (recipient_id, type, title, body, link)
+  values (target_id, 'punch', '🥊 Someone is punching your profile!', null, '/profile');
+
+  return new_session;
+end;
+$$;
+
+-- Tap once during an active punch session. Each tap chips -0.5 fame off
+-- the target; fame is stored as an integer, so one fame is deducted every
+-- second tap (floor(punches * 0.5) total).
+create or replace function punch_target(p_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  session_rec record;
+  target_id uuid;
+  new_punches integer;
+  total_deducted integer;
+  this_deduction integer;
+  remaining integer;
+begin
+  if me is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  select * into session_rec
+  from punch_sessions
+  where id = p_session_id and caller_id = me and completed = false
+  for update;
+
+  if not found then
+    raise exception 'No active punch session';
+  end if;
+
+  if now() > session_rec.expires_at then
+    update punch_sessions set completed = true where id = p_session_id;
+    raise exception 'Punch session has ended';
+  end if;
+
+  target_id := session_rec.target_id;
+
+  update punch_sessions
+  set punches = punches + 1
+  where id = p_session_id
+  returning punches into new_punches;
+
+  total_deducted := floor(new_punches * 0.5);
+  this_deduction := total_deducted - floor((new_punches - 1) * 0.5);
+
+  if this_deduction > 0 then
+    update profiles
+    set fame = greatest(fame - this_deduction, 0)
+    where id = target_id;
+  end if;
+
+  select greatest(floor(extract(epoch from (expires_at - now()))), 0) into remaining
+  from punch_sessions where id = p_session_id;
+
+  return jsonb_build_object(
+    'session_id', p_session_id,
+    'punches', new_punches,
+    'this_deduction', this_deduction,
+    'total_deducted', total_deducted,
+    'remaining_seconds', remaining,
+    'expired', now() > (select expires_at from punch_sessions where id = p_session_id)
+  );
+end;
+$$;
+
+grant execute on function claim_daily_coins() to authenticated;
+
 -- Use a 'sword' item: for 24h, the caller's messages to their current
 -- crush are marked priority. Requires a crush to already be set â€”
 -- never affects anyone else's messages.
@@ -1203,12 +1700,13 @@ begin
 end;
 $$;
 
-grant execute on function claim_daily_coins() to authenticated;
 grant execute on function spin_wheel() to authenticated;
 grant execute on function get_my_inventory() to authenticated;
 grant execute on function use_fire(uuid) to authenticated;
 grant execute on function use_lighter(uuid, text) to authenticated;
 grant execute on function use_sword(uuid) to authenticated;
+grant execute on function use_punching_gloves(uuid, text) to authenticated;
+grant execute on function punch_target(uuid) to authenticated;
 
 -- ---------------------------------------------------------
 -- Scheduled cleanup (pg_cron)
@@ -1263,6 +1761,12 @@ select cron.schedule(
   'cleanup-old-data-daily',
   '0 3 * * *', -- 3:00 AM UTC, daily
   $$ select cleanup_old_data(); $$
+);
+
+select cron.schedule(
+  'cleanup-whisper-search-stats-daily',
+  '0 4 * * *',
+  $$delete from whisper_search_stats where searched_on < (now() at time zone 'UTC')::date - 90;$$
 );
 
 -- ---------------------------------------------------------
@@ -1561,6 +2065,7 @@ begin
 end;
 $$;
 
+drop function if exists get_group_messages();
 create or replace function get_group_messages()
 returns table(
   id uuid,
@@ -1609,7 +2114,7 @@ grant execute on function get_group_messages() to anon, authenticated;
 create table if not exists notifications (
   id uuid primary key default gen_random_uuid(),
   recipient_id uuid references auth.users (id) on delete cascade not null,
-  type text not null check (type in ('admirer', 'admin_message', 'mention', 'fame_gift', 'priority')),
+  type text not null check (type in ('admirer', 'admin_message', 'mention', 'fame_gift', 'priority', 'punch')),
   title text not null,
   body text,
   link text,
@@ -1882,6 +2387,7 @@ grant execute on function set_ads_live(boolean) to authenticated;
 -- Admin: Admirer List
 -- ---------------------------------------------------------
 
+drop function if exists get_admin_admirer_list();
 create or replace function get_admin_admirer_list()
 returns table(username text, display_name text, avatar_url text, admirer_count bigint)
 language plpgsql
@@ -2831,8 +3337,13 @@ $$;
 
 grant execute on function claim_ad_reward(text) to authenticated;
 
--- Update spin_wheel to consume a free spin (from watching a rewarded
--- ad) before falling back to spending coins.
+-- Spend a free spin (from watching a rewarded ad) before falling back to
+-- coins. The prize pool matches the fifteen sectors rendered by the wheel.
+--
+-- An empty purse returns a row with a null item_type instead of raising.
+-- That keeps an expected "can't afford it" turn from surfacing as a failed
+-- HTTP request in the browser console. The profile row is locked for update
+-- so two fast taps cannot both spend the same coins.
 drop function if exists spin_wheel();
 create or replace function spin_wheel()
 returns table(item_type text, new_balance integer, inventory_id uuid)
@@ -2842,31 +3353,43 @@ set search_path = public
 as $$
 declare
   me uuid := auth.uid();
-  spin_cost constant integer := 5;
+  spin_cost constant integer := 10;
   coin_prize constant integer := 3;
+  prize_pool constant text[] := array[
+    'fire', 'star', 'clover', 'mirror', 'sword',
+    'arrow', 'magnet', 'shield', 'lighter', 'spear',
+    'pettreat', 'petmedicine', 'pettoy', 'punching_gloves', 'coins'
+  ];
   balance integer;
   free_spins integer;
   won_item text;
   new_id uuid;
-  used_free_spin boolean := false;
 begin
   if me is null then
     raise exception 'Not authenticated';
   end if;
 
-  select coins, ad_free_spins into balance, free_spins from profiles where id = me;
+  select coins, ad_free_spins into balance, free_spins
+  from profiles
+  where id = me
+  for update;
+
+  if not found then
+    return query select null::text, null::integer, null::uuid;
+    return;
+  end if;
 
   if free_spins is not null and free_spins > 0 then
     update profiles set ad_free_spins = ad_free_spins - 1 where id = me;
-    used_free_spin := true;
   else
     if balance is null or balance < spin_cost then
-      raise exception 'Not enough coins to spin';
+      return query select null::text, balance, null::uuid;
+      return;
     end if;
     update profiles set coins = coins - spin_cost where id = me returning coins into balance;
   end if;
 
-  won_item := (array['fire', 'lighter', 'sword', 'coins'])[floor(random() * 4 + 1)];
+  won_item := prize_pool[1 + floor(random() * array_length(prize_pool, 1))::integer];
 
   if won_item = 'coins' then
     update profiles set coins = coins + coin_prize where id = me returning coins into balance;
@@ -2880,3 +3403,1428 @@ begin
   return query select won_item, balance, new_id;
 end;
 $$;
+
+revoke all on function spin_wheel() from public, anon;
+grant execute on function spin_wheel() to authenticated;
+
+-- ---------------------------------------------------------
+-- Wishlists system (Shopee & Game Top-ups with Affiliate Tracking)
+-- ---------------------------------------------------------
+
+create table if not exists wishlists (
+  id uuid primary key default gen_random_uuid(),
+  poster_id text not null,
+  poster_username text,
+  original_link text not null,
+  affiliate_link text not null,
+  type text not null check (type in ('shopee', 'game')),
+  game_name text,
+  title text,
+  image_url text,
+  mlbb_user_id text,
+  mlbb_zone_id text,
+  recipient_id text,
+  recipient_server text,
+  has_gift_delivery boolean not null default false,
+  click_count integer default 0,
+  status text default 'active',
+  created_at timestamptz default now()
+);
+
+alter table wishlists add column if not exists mlbb_user_id text;
+alter table wishlists add column if not exists mlbb_zone_id text;
+alter table wishlists add column if not exists recipient_id text;
+alter table wishlists add column if not exists recipient_server text;
+alter table wishlists add column if not exists has_gift_delivery boolean not null default false;
+
+create index if not exists wishlists_poster_idx on wishlists (poster_id);
+create index if not exists wishlists_status_created_idx on wishlists (status, created_at desc);
+
+alter table wishlists enable row level security;
+
+drop policy if exists "Wishlists are publicly readable" on wishlists;
+create policy "Wishlists are publicly readable"
+  on wishlists for select
+  using (true);
+
+drop policy if exists "Authenticated users can insert wishlists" on wishlists;
+create policy "Authenticated users can insert wishlists"
+  on wishlists for insert
+  with check (auth.role() = 'authenticated');
+
+drop policy if exists "Wishlists can be updated for click count" on wishlists;
+create policy "Wishlists can be updated for click count"
+  on wishlists for update
+  using (true);
+
+grant select, insert, update on wishlists to anon, authenticated;
+grant delete on public.wishlists to authenticated;
+
+drop policy if exists "Wish owners can delete wishlists" on public.wishlists;
+create policy "Wish owners can delete wishlists"
+  on public.wishlists for delete
+  to authenticated
+  using (poster_id = auth.uid()::text);
+
+-- Private shipping information for optional Shopee gift delivery.
+create table if not exists public.wishlist_delivery_details (
+  wishlist_id uuid primary key references public.wishlists(id) on delete cascade,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  recipient_name text not null,
+  recipient_phone text not null,
+  delivery_address text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.wishlist_delivery_details enable row level security;
+
+drop policy if exists "Wish owners can read gift delivery details" on public.wishlist_delivery_details;
+create policy "Wish owners can read gift delivery details"
+  on public.wishlist_delivery_details for select to authenticated
+  using (owner_id = auth.uid());
+
+drop policy if exists "Wish owners can save gift delivery details" on public.wishlist_delivery_details;
+create policy "Wish owners can save gift delivery details"
+  on public.wishlist_delivery_details for insert to authenticated
+  with check (
+    owner_id = auth.uid()
+    and exists (
+      select 1 from public.wishlists w
+      where w.id = wishlist_id and w.poster_id = auth.uid()::text
+        and w.type = 'shopee' and w.has_gift_delivery = true
+    )
+  );
+
+drop policy if exists "Wish owners can update gift delivery details" on public.wishlist_delivery_details;
+create policy "Wish owners can update gift delivery details"
+  on public.wishlist_delivery_details for update to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "Wish owners can delete gift delivery details" on public.wishlist_delivery_details;
+create policy "Wish owners can delete gift delivery details"
+  on public.wishlist_delivery_details for delete to authenticated
+  using (owner_id = auth.uid());
+
+revoke all on public.wishlist_delivery_details from anon, authenticated;
+grant select, insert, update, delete on public.wishlist_delivery_details to authenticated;
+
+create or replace function public.get_wishlist_delivery_details(p_wishlist_id uuid)
+returns table(recipient_name text, recipient_phone text, delivery_address text)
+language sql stable security definer set search_path = ''
+as $$
+  select d.recipient_name, d.recipient_phone, d.delivery_address
+  from public.wishlist_delivery_details d
+  join public.wishlists w on w.id = d.wishlist_id
+  where d.wishlist_id = p_wishlist_id and auth.uid() is not null
+    and w.type = 'shopee' and w.status = 'active' and w.has_gift_delivery = true;
+$$;
+
+revoke all on function public.get_wishlist_delivery_details(uuid) from public, anon;
+grant execute on function public.get_wishlist_delivery_details(uuid) to authenticated;
+
+-- ---------------------------------------------------------
+-- Admin-curated suggested affiliate products
+-- ---------------------------------------------------------
+
+create table if not exists public.suggested_products (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (char_length(trim(title)) between 1 and 120),
+  description text check (description is null or char_length(description) <= 240),
+  image_url text,
+  affiliate_url text not null check (affiliate_url ~ '^https://'),
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  constraint suggested_products_image_https check (image_url is null or image_url ~ '^https://')
+);
+
+create index if not exists suggested_products_created_at_idx
+  on public.suggested_products (created_at desc);
+
+alter table public.suggested_products enable row level security;
+
+drop policy if exists "Suggested products are publicly readable" on public.suggested_products;
+create policy "Suggested products are publicly readable"
+  on public.suggested_products for select
+  using (true);
+
+drop policy if exists "Admins can add suggested products" on public.suggested_products;
+create policy "Admins can add suggested products"
+  on public.suggested_products for insert to authenticated
+  with check (
+    created_by = auth.uid()
+    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true)
+  );
+
+drop policy if exists "Admins can remove suggested products" on public.suggested_products;
+create policy "Admins can remove suggested products"
+  on public.suggested_products for delete to authenticated
+  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true));
+
+grant select on public.suggested_products to anon, authenticated;
+grant insert, delete on public.suggested_products to authenticated;
+
+-- =========================================================
+-- Shared anime character battle rounds and votes
+-- =========================================================
+create table if not exists public.anime_character_battle_state (
+  slot smallint primary key check (slot = 1),
+  round_id uuid not null,
+  characters jsonb not null check (jsonb_typeof(characters) = 'array' and jsonb_array_length(characters) = 2),
+  ends_at timestamptz not null,
+  last_result jsonb
+);
+
+create table if not exists public.anime_character_battle_votes (
+  round_id uuid not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  character_id bigint not null,
+  created_at timestamptz not null default now(),
+  primary key (round_id, user_id)
+);
+
+create index if not exists anime_character_battle_votes_round_idx
+  on public.anime_character_battle_votes (round_id, character_id);
+
+alter table public.anime_character_battle_state enable row level security;
+alter table public.anime_character_battle_votes enable row level security;
+revoke all on public.anime_character_battle_state from anon, authenticated;
+revoke all on public.anime_character_battle_votes from anon, authenticated;
+
+create or replace function public.get_anime_character_battle(p_candidates jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  battle public.anime_character_battle_state%rowtype;
+  new_characters jsonb;
+  new_round_id uuid;
+  previous_result jsonb;
+  vote_counts jsonb;
+  my_vote bigint;
+  first_id bigint;
+  second_id bigint;
+  first_votes bigint;
+  second_votes bigint;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('anime-character-battle', 0));
+  select * into battle from public.anime_character_battle_state where slot = 1 for update;
+
+  if battle.slot is null or battle.ends_at <= now() then
+    if jsonb_typeof(p_candidates) is distinct from 'array' then
+      raise exception 'A valid pair of characters from different anime is required to start a battle';
+    end if;
+    if jsonb_array_length(p_candidates) <> 2 or octet_length(p_candidates::text) > 5000
+      or coalesce((p_candidates->0->>'id')::bigint, 0) <= 0
+      or coalesce((p_candidates->1->>'id')::bigint, 0) <= 0
+      or p_candidates->0->>'id' = p_candidates->1->>'id'
+      or nullif(trim(p_candidates->0->>'showId'), '') is null
+      or nullif(trim(p_candidates->1->>'showId'), '') is null
+      or p_candidates->0->>'showId' = p_candidates->1->>'showId'
+      or nullif(trim(p_candidates->0->>'name'), '') is null
+      or nullif(trim(p_candidates->1->>'name'), '') is null
+      or nullif(trim(p_candidates->0->>'show'), '') is null
+      or nullif(trim(p_candidates->1->>'show'), '') is null
+      or coalesce(p_candidates->0->>'image', '') not like 'https://%'
+      or coalesce(p_candidates->1->>'image', '') not like 'https://%'
+    then
+      raise exception 'A valid pair of characters from different anime is required to start a battle';
+    end if;
+
+    previous_result := battle.last_result;
+    if battle.slot is not null then
+      first_id := (battle.characters->0->>'id')::bigint;
+      second_id := (battle.characters->1->>'id')::bigint;
+      select count(*) into first_votes from public.anime_character_battle_votes
+        where round_id = battle.round_id and character_id = first_id;
+      select count(*) into second_votes from public.anime_character_battle_votes
+        where round_id = battle.round_id and character_id = second_id;
+      if first_votes = second_votes then
+        previous_result := jsonb_build_object('tie', true, 'first', battle.characters->0, 'second', battle.characters->1,
+          'first_votes', first_votes, 'second_votes', second_votes);
+      elsif first_votes > second_votes then
+        previous_result := jsonb_build_object('tie', false, 'winner', battle.characters->0, 'votes', first_votes);
+      else
+        previous_result := jsonb_build_object('tie', false, 'winner', battle.characters->1, 'votes', second_votes);
+      end if;
+    end if;
+
+    new_round_id := extensions.gen_random_uuid();
+    insert into public.anime_character_battle_state (slot, round_id, characters, ends_at, last_result)
+    values (1, new_round_id, p_candidates, now() + interval '24 hours', previous_result)
+    on conflict (slot) do update set round_id = excluded.round_id, characters = excluded.characters,
+      ends_at = excluded.ends_at, last_result = excluded.last_result
+    returning * into battle;
+  end if;
+
+  select coalesce(jsonb_object_agg(counts.character_id::text, counts.total), '{}'::jsonb)
+    into vote_counts
+    from (select character_id, count(*)::bigint as total
+      from public.anime_character_battle_votes where round_id = battle.round_id group by character_id) counts;
+  select v.character_id into my_vote from public.anime_character_battle_votes v
+    where v.round_id = battle.round_id and v.user_id = auth.uid();
+
+  return jsonb_build_object('round_id', battle.round_id, 'characters', battle.characters,
+    'ends_at', battle.ends_at, 'votes', vote_counts, 'my_vote', my_vote, 'last_result', battle.last_result);
+end;
+$$;
+
+create or replace function public.vote_anime_character_battle(p_character_id bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  battle public.anime_character_battle_state%rowtype;
+begin
+  if auth.uid() is null then raise exception 'Sign in to vote in Character Battle'; end if;
+  select * into battle from public.anime_character_battle_state where slot = 1 for update;
+  if battle.slot is null or battle.ends_at <= now() then raise exception 'This battle has ended. Refresh to see the next matchup.'; end if;
+  if not exists (select 1 from jsonb_array_elements(battle.characters) c where (c->>'id')::bigint = p_character_id) then
+    raise exception 'That character is not in the current battle';
+  end if;
+  insert into public.anime_character_battle_votes (round_id, user_id, character_id)
+    values (battle.round_id, auth.uid(), p_character_id)
+    on conflict (round_id, user_id) do nothing;
+  if not found then raise exception 'You have already voted in this battle'; end if;
+  return true;
+end;
+$$;
+
+revoke all on function public.get_anime_character_battle(jsonb) from public;
+revoke all on function public.vote_anime_character_battle(bigint) from public, anon;
+grant execute on function public.get_anime_character_battle(jsonb) to anon, authenticated;
+grant execute on function public.vote_anime_character_battle(bigint) to authenticated;
+
+-- =========================================================
+-- Anime battle discussion
+-- =========================================================
+create table if not exists public.anime_character_battle_comments (
+  id uuid primary key default extensions.gen_random_uuid(),
+  round_id uuid not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  parent_id uuid references public.anime_character_battle_comments(id) on delete cascade,
+  body text not null check (char_length(trim(body)) between 1 and 500),
+  vote_character_id bigint not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists anime_character_battle_comments_round_created_idx
+  on public.anime_character_battle_comments (round_id, created_at asc);
+
+create table if not exists public.anime_character_battle_comment_likes (
+  comment_id uuid not null references public.anime_character_battle_comments(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (comment_id, user_id)
+);
+
+alter table public.anime_character_battle_comments enable row level security;
+alter table public.anime_character_battle_comment_likes enable row level security;
+revoke all on public.anime_character_battle_comments from anon, authenticated;
+revoke all on public.anime_character_battle_comment_likes from anon, authenticated;
+
+create or replace function public.get_anime_character_battle_comments(p_round_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', c.id,
+    'parent_id', c.parent_id,
+    'body', c.body,
+    'created_at', c.created_at,
+    'username', p.username,
+    'display_name', p.display_name,
+    'avatar_url', p.avatar_url,
+    'vote_character_id', c.vote_character_id,
+    'like_count', (select count(*) from public.anime_character_battle_comment_likes l where l.comment_id = c.id),
+    'liked_by_me', exists (select 1 from public.anime_character_battle_comment_likes l where l.comment_id = c.id and l.user_id = auth.uid())
+  ) order by c.created_at asc), '[]'::jsonb)
+  from public.anime_character_battle_comments c
+  join public.profiles p on p.id = c.user_id
+  join public.anime_character_battle_state s on s.slot = 1 and s.round_id = c.round_id
+  where c.round_id = p_round_id;
+$$;
+
+create or replace function public.post_anime_character_battle_comment(p_round_id uuid, p_body text, p_parent_id uuid default null)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  battle public.anime_character_battle_state%rowtype;
+  chosen_character bigint;
+  new_comment_id uuid;
+begin
+  if me is null then raise exception 'Sign in to comment'; end if;
+  if char_length(trim(coalesce(p_body, ''))) not between 1 and 500 then
+    raise exception 'Comments must be between 1 and 500 characters';
+  end if;
+  select * into battle from public.anime_character_battle_state where slot = 1 for update;
+  if battle.slot is null or battle.round_id <> p_round_id or battle.ends_at <= now() then
+    raise exception 'This battle has ended';
+  end if;
+  select v.character_id into chosen_character from public.anime_character_battle_votes v
+    where v.round_id = p_round_id and v.user_id = me;
+  if chosen_character is null then raise exception 'Vote in this battle before commenting'; end if;
+  if p_parent_id is not null and not exists (
+    select 1 from public.anime_character_battle_comments c
+    where c.id = p_parent_id and c.round_id = p_round_id and c.parent_id is null
+  ) then raise exception 'Replies must belong to a comment in this battle'; end if;
+
+  insert into public.anime_character_battle_comments (round_id, user_id, parent_id, body, vote_character_id)
+  values (p_round_id, me, p_parent_id, trim(p_body), chosen_character)
+  returning id into new_comment_id;
+  return new_comment_id;
+end;
+$$;
+
+create or replace function public.toggle_anime_character_battle_comment_like(p_comment_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  battle public.anime_character_battle_state%rowtype;
+begin
+  if me is null then raise exception 'Sign in to like comments'; end if;
+  select * into battle from public.anime_character_battle_state where slot = 1 for update;
+  if battle.slot is null or battle.ends_at <= now() then raise exception 'This battle has ended'; end if;
+  if not exists (
+    select 1 from public.anime_character_battle_comments c
+    where c.id = p_comment_id and c.round_id = battle.round_id
+  ) then raise exception 'Comment not found in the active battle'; end if;
+
+  insert into public.anime_character_battle_comment_likes (comment_id, user_id)
+  values (p_comment_id, me) on conflict do nothing;
+  if found then return true; end if;
+  delete from public.anime_character_battle_comment_likes where comment_id = p_comment_id and user_id = me;
+  return false;
+end;
+$$;
+
+revoke all on function public.get_anime_character_battle_comments(uuid) from public;
+revoke all on function public.post_anime_character_battle_comment(uuid, text, uuid) from public, anon;
+revoke all on function public.toggle_anime_character_battle_comment_like(uuid) from public, anon;
+grant execute on function public.get_anime_character_battle_comments(uuid) to anon, authenticated;
+grant execute on function public.post_anime_character_battle_comment(uuid, text, uuid) to authenticated;
+grant execute on function public.toggle_anime_character_battle_comment_like(uuid) to authenticated;
+
+
+-- Anime character battle comment expiry
+-- Remove discussion content as soon as a battle rolls over, and clean up
+-- expired rounds even if nobody visits the Anime page to start the next one.
+create or replace function public.delete_previous_anime_character_battle_comments()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.round_id is distinct from new.round_id then
+    delete from public.anime_character_battle_comments where round_id = old.round_id;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.delete_previous_anime_character_battle_comments() from public, anon, authenticated;
+
+drop trigger if exists anime_character_battle_clear_previous_comments
+  on public.anime_character_battle_state;
+create trigger anime_character_battle_clear_previous_comments
+after update of round_id on public.anime_character_battle_state
+for each row
+when (old.round_id is distinct from new.round_id)
+execute function public.delete_previous_anime_character_battle_comments();
+
+create or replace function public.cleanup_expired_anime_character_battle_comments()
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  removed_count bigint;
+begin
+  delete from public.anime_character_battle_comments c
+  where c.round_id <> coalesce(
+    (select s.round_id from public.anime_character_battle_state s where s.slot = 1 and s.ends_at > now()),
+    '00000000-0000-0000-0000-000000000000'::uuid
+  );
+  get diagnostics removed_count = row_count;
+  return removed_count;
+end;
+$$;
+
+revoke all on function public.cleanup_expired_anime_character_battle_comments() from public, anon, authenticated;
+
+do $schedule$
+declare
+  existing_job_id bigint;
+begin
+  select jobid into existing_job_id
+  from cron.job
+  where jobname = 'cleanup-anime-character-battle-comments';
+
+  if existing_job_id is not null then
+    perform cron.unschedule(existing_job_id);
+  end if;
+
+  perform cron.schedule(
+    'cleanup-anime-character-battle-comments',
+    '* * * * *',
+    $command$select public.cleanup_expired_anime_character_battle_comments();$command$
+  );
+end;
+$schedule$;
+
+
+-- Word based whisper search
+-- Match each word in a search query so multiword searches can find posts
+-- that contain only part of the query. Results remain ordered by the feed's
+-- existing recency or ranking rules.
+
+create or replace function public.get_whispers_v4(
+  p_search text default '', p_tag text default '', p_parent_id uuid default null
+)
+returns table(
+  id uuid, body text, color text, tags text[], is_anonymous boolean,
+  author_username text, author_avatar_url text, like_count bigint,
+  liked_by_me boolean, reply_count bigint, attached_music jsonb,
+  image_path text, created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  return query
+  select
+    w.id, w.body, w.color, w.tags, w.is_anonymous,
+    case when w.is_anonymous then null else p.username end,
+    case when w.is_anonymous then null else p.avatar_url end,
+    (select count(*) from public.whisper_likes wl where wl.whisper_id = w.id),
+    case when me is null then false else exists (
+      select 1 from public.whisper_likes wl2
+      where wl2.whisper_id = w.id and wl2.user_id = me
+    ) end,
+    (select count(*) from public.whispers r where r.parent_id = w.id),
+    w.attached_music, w.image_path, w.created_at
+  from public.whispers w
+  left join public.profiles p on p.id = w.user_id
+  where ((p_parent_id is null and w.parent_id is null) or w.parent_id = p_parent_id)
+    and (
+      coalesce(trim(p_search), '') = ''
+      or exists (
+        select 1
+        from unnest(regexp_split_to_array(lower(trim(p_search)), '[^[:alnum:]_]+')) as term
+        where char_length(term) >= 2
+          and (
+            w.body ilike '%' || term || '%'
+            or (not w.is_anonymous and p.username ilike '%' || term || '%')
+          )
+      )
+    )
+    and (coalesce(trim(p_tag), '') = '' or lower(trim(p_tag)) = any(w.tags))
+  order by w.created_at desc
+  limit 100;
+end;
+$$;
+
+grant execute on function public.get_whispers_v4(text, text, uuid) to anon, authenticated;
+
+drop function if exists public.get_whisper_feed(text, text, integer, integer);
+create or replace function public.get_whisper_feed(
+  p_search text default '', p_tag text default '', p_limit integer default 10, p_offset integer default 0
+)
+returns table(
+  id uuid, body text, color text, tags text[], is_anonymous boolean,
+  author_username text, author_avatar_url text, like_count bigint,
+  liked_by_me boolean, reply_count bigint, attached_music jsonb,
+  created_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    w.id,
+    w.body,
+    w.color,
+    w.tags,
+    w.is_anonymous,
+    case when w.is_anonymous then null else p.username end,
+    case when w.is_anonymous then null else p.avatar_url end,
+    likes.total,
+    case when auth.uid() is null then false else exists (
+      select 1 from public.whisper_likes mine
+      where mine.whisper_id = w.id and mine.user_id = auth.uid()
+    ) end,
+    replies.total,
+    w.attached_music,
+    w.created_at
+  from public.whispers w
+  left join public.profiles p on p.id = w.user_id
+  cross join lateral (
+    select count(*)::bigint as total
+    from public.whisper_likes wl where wl.whisper_id = w.id
+  ) likes
+  cross join lateral (
+    select count(*)::bigint as total
+    from public.whispers r where r.parent_id = w.id
+  ) replies
+  cross join lateral (
+    select coalesce(sum(tag_scores.weight), 0)::bigint as total
+    from (
+      select liked_tags.tag, count(*) as weight
+      from public.whispers liked
+      join public.whisper_likes viewer_likes on viewer_likes.whisper_id = liked.id
+      cross join lateral unnest(liked.tags) as liked_tags(tag)
+      where viewer_likes.user_id = auth.uid()
+      group by liked_tags.tag
+    ) tag_scores
+    where tag_scores.tag = any(w.tags)
+  ) affinity
+  where w.parent_id is null
+    and (
+      coalesce(trim(p_search), '') = ''
+      or exists (
+        select 1
+        from unnest(regexp_split_to_array(lower(trim(p_search)), '[^[:alnum:]_]+')) as term
+        where char_length(term) >= 2
+          and (
+            w.body ilike '%' || term || '%'
+            or (not w.is_anonymous and p.username ilike '%' || term || '%')
+          )
+      )
+    )
+    and (coalesce(trim(p_tag), '') = '' or lower(trim(p_tag)) = any(w.tags))
+  order by
+    (
+      (1 + likes.total * 2 + replies.total * 3 + affinity.total * 4)::numeric
+      / power(extract(epoch from (now() - w.created_at)) / 3600.0 + 2, 1.35)
+    ) desc,
+    w.created_at desc,
+    w.id desc
+  limit greatest(1, least(coalesce(p_limit, 10), 30))
+  offset greatest(coalesce(p_offset, 0), 0);
+$$;
+
+grant execute on function public.get_whisper_feed(text, text, integer, integer)
+  to anon, authenticated;
+
+
+
+
+
+
+-- Search phrase analytics
+-- Count each submitted search query as one entry in the community trends.
+create or replace function public.record_whisper_search(p_query text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  search_phrase text;
+begin
+  if auth.uid() is null or p_query is null or char_length(trim(p_query)) < 2 then return; end if;
+
+  search_phrase := left(
+    trim(regexp_replace(
+      regexp_replace(lower(trim(p_query)), '[^[:alnum:]_]+', ' ', 'g'),
+      '[[:space:]]+', ' ', 'g'
+    )),
+    120
+  );
+  if char_length(search_phrase) < 2 then return; end if;
+
+  insert into public.whisper_search_stats (term, searched_on, search_count)
+  values (search_phrase, (now() at time zone 'UTC')::date, 1)
+  on conflict (term, searched_on) do update
+    set search_count = public.whisper_search_stats.search_count + 1;
+
+  delete from public.whisper_search_stats
+  where searched_on < (now() at time zone 'UTC')::date - 90;
+end;
+$$;
+revoke all on function public.record_whisper_search(text) from public, anon;
+grant execute on function public.record_whisper_search(text) to authenticated;
+
+-- Include one-word and multiword searches in the trends.
+create or replace function public.get_whisper_stats()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'repost_aware', true,
+    'sounds', coalesce((
+      select jsonb_agg(to_jsonb(sound_rows) order by sound_rows.usage_count desc, sound_rows.title asc)
+      from (
+        select min(w.attached_music->>'title') as title,
+          min(w.attached_music->>'artist') as artist,
+          sum(activity.repost_weight)::bigint as usage_count
+        from public.whispers w
+        cross join lateral (
+          select 1::bigint + count(*)::bigint as repost_weight
+          from public.whisper_reposts r where r.whisper_id = w.id
+        ) activity
+        where coalesce(trim(w.attached_music->>'title'), '') <> ''
+        group by lower(trim(w.attached_music->>'title')), lower(trim(coalesce(w.attached_music->>'artist', '')))
+        order by usage_count desc, lower(min(w.attached_music->>'title'))
+        limit 10
+      ) sound_rows
+    ), '[]'::jsonb),
+    'search_terms', coalesce((
+      select jsonb_agg(to_jsonb(term_rows) order by term_rows.search_count desc, term_rows.term asc)
+      from (
+        select term, sum(search_count)::bigint as search_count
+        from public.whisper_search_stats
+        where searched_on >= (now() at time zone 'UTC')::date - 29
+        group by term
+        order by search_count desc, term asc
+        limit 10
+      ) term_rows
+    ), '[]'::jsonb),
+    'top_hashtags', coalesce((
+      select jsonb_agg(to_jsonb(tag_rows) order by tag_rows.usage_count desc, tag_rows.tag asc)
+      from (
+        select lower(trim(activity.tag_value)) as tag, count(*)::bigint as usage_count
+        from (
+          select tags.tag_value, w.created_at as activity_at
+          from public.whispers w, lateral unnest(w.tags) as tags(tag_value)
+          union all
+          select tags.tag_value, r.created_at as activity_at
+          from public.whisper_reposts r
+          join public.whispers w on w.id = r.whisper_id
+          cross join lateral unnest(w.tags) as tags(tag_value)
+        ) activity
+        where coalesce(trim(activity.tag_value), '') <> ''
+          and (activity.activity_at >= now() - interval '24 hours' or (
+            not exists (select 1 from public.whispers recent where recent.created_at >= now() - interval '24 hours')
+            and not exists (select 1 from public.whisper_reposts recent where recent.created_at >= now() - interval '24 hours')
+          ))
+        group by lower(trim(activity.tag_value))
+        order by usage_count desc, tag asc
+        limit 10
+      ) tag_rows
+    ), '[]'::jsonb),
+    'top_reposts', coalesce((
+      select jsonb_agg(to_jsonb(repost_rows) order by repost_rows.repost_count desc, repost_rows.latest_repost_at desc)
+      from (
+        select w.id, w.body, w.is_anonymous,
+          case when w.is_anonymous then null else p.username end as author_username,
+          count(r.id)::bigint as repost_count,
+          max(r.created_at) as latest_repost_at
+        from public.whisper_reposts r
+        join public.whispers w on w.id = r.whisper_id
+        left join public.profiles p on p.id = w.user_id
+        where w.parent_id is null
+        group by w.id, p.username
+        order by repost_count desc, latest_repost_at desc
+        limit 10
+      ) repost_rows
+    ), '[]'::jsonb)
+  );
+$$;
+
+revoke all on function public.get_whisper_stats() from public, anon;
+grant execute on function public.get_whisper_stats() to authenticated;
+
+
+
+
+-- Search submit tracking
+-- Reapply search query counting changes for projects that already ran earlier search migrations.
+-- Count each submitted search query as one entry in the community trends.
+create or replace function public.record_whisper_search(p_query text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  search_phrase text;
+begin
+  if auth.uid() is null or p_query is null or char_length(trim(p_query)) < 2 then return; end if;
+
+  search_phrase := left(
+    trim(regexp_replace(
+      regexp_replace(lower(trim(p_query)), '[^[:alnum:]_]+', ' ', 'g'),
+      '[[:space:]]+', ' ', 'g'
+    )),
+    120
+  );
+  if char_length(search_phrase) < 2 then return; end if;
+
+  insert into public.whisper_search_stats (term, searched_on, search_count)
+  values (search_phrase, (now() at time zone 'UTC')::date, 1)
+  on conflict (term, searched_on) do update
+    set search_count = public.whisper_search_stats.search_count + 1;
+
+  delete from public.whisper_search_stats
+  where searched_on < (now() at time zone 'UTC')::date - 90;
+end;
+$$;
+revoke all on function public.record_whisper_search(text) from public, anon;
+grant execute on function public.record_whisper_search(text) to authenticated;
+
+-- Include one-word and multiword searches in the trends.
+create or replace function public.get_whisper_stats()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'repost_aware', true,
+    'sounds', coalesce((
+      select jsonb_agg(to_jsonb(sound_rows) order by sound_rows.usage_count desc, sound_rows.title asc)
+      from (
+        select min(w.attached_music->>'title') as title,
+          min(w.attached_music->>'artist') as artist,
+          sum(activity.repost_weight)::bigint as usage_count
+        from public.whispers w
+        cross join lateral (
+          select 1::bigint + count(*)::bigint as repost_weight
+          from public.whisper_reposts r where r.whisper_id = w.id
+        ) activity
+        where coalesce(trim(w.attached_music->>'title'), '') <> ''
+        group by lower(trim(w.attached_music->>'title')), lower(trim(coalesce(w.attached_music->>'artist', '')))
+        order by usage_count desc, lower(min(w.attached_music->>'title'))
+        limit 10
+      ) sound_rows
+    ), '[]'::jsonb),
+    'search_terms', coalesce((
+      select jsonb_agg(to_jsonb(term_rows) order by term_rows.search_count desc, term_rows.term asc)
+      from (
+        select term, sum(search_count)::bigint as search_count
+        from public.whisper_search_stats
+        where searched_on >= (now() at time zone 'UTC')::date - 29
+        group by term
+        order by search_count desc, term asc
+        limit 10
+      ) term_rows
+    ), '[]'::jsonb),
+    'top_hashtags', coalesce((
+      select jsonb_agg(to_jsonb(tag_rows) order by tag_rows.usage_count desc, tag_rows.tag asc)
+      from (
+        select lower(trim(activity.tag_value)) as tag, count(*)::bigint as usage_count
+        from (
+          select tags.tag_value, w.created_at as activity_at
+          from public.whispers w, lateral unnest(w.tags) as tags(tag_value)
+          union all
+          select tags.tag_value, r.created_at as activity_at
+          from public.whisper_reposts r
+          join public.whispers w on w.id = r.whisper_id
+          cross join lateral unnest(w.tags) as tags(tag_value)
+        ) activity
+        where coalesce(trim(activity.tag_value), '') <> ''
+          and (activity.activity_at >= now() - interval '24 hours' or (
+            not exists (select 1 from public.whispers recent where recent.created_at >= now() - interval '24 hours')
+            and not exists (select 1 from public.whisper_reposts recent where recent.created_at >= now() - interval '24 hours')
+          ))
+        group by lower(trim(activity.tag_value))
+        order by usage_count desc, tag asc
+        limit 10
+      ) tag_rows
+    ), '[]'::jsonb),
+    'top_reposts', coalesce((
+      select jsonb_agg(to_jsonb(repost_rows) order by repost_rows.repost_count desc, repost_rows.latest_repost_at desc)
+      from (
+        select w.id, w.body, w.is_anonymous,
+          case when w.is_anonymous then null else p.username end as author_username,
+          count(r.id)::bigint as repost_count,
+          max(r.created_at) as latest_repost_at
+        from public.whisper_reposts r
+        join public.whispers w on w.id = r.whisper_id
+        left join public.profiles p on p.id = w.user_id
+        where w.parent_id is null
+        group by w.id, p.username
+        order by repost_count desc, latest_repost_at desc
+        limit 10
+      ) repost_rows
+    ), '[]'::jsonb)
+  );
+$$;
+
+revoke all on function public.get_whisper_stats() from public, anon;
+grant execute on function public.get_whisper_stats() to authenticated;
+
+-- ---------------------------------------------------------
+
+-- ---------------------------------------------------------
+-- Admirer proximity ring (see migrations/20261020_proximity_ring.sql).
+-- Rings in-app only, while both apps are open. No push infrastructure.
+-- ---------------------------------------------------------
+-- Proximity ring: phone rings when a secret admirer is physically near —
+-- while the app is open only. Opt-in. Every 60s the open app pings GPS (rounded
+-- to ~110 m); the RPC compares coordinates with admirers' fresh locations
+-- (500 m radius, 15-minute freshness) and reports hits. No pushes, no
+-- background work: both sides must be inside the app for a ring.
+-- Run this in the Supabase SQL Editor. Safe to re-run.
+
+-- 1. Opt-in preference on profiles.
+alter table public.profiles
+  add column if not exists proximity_alerts_enabled boolean not null default false;
+
+-- 2. Fresh device locations (rounded client-side before upload).
+create table if not exists public.user_locations (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  lat double precision not null check (lat between -90 and 90),
+  lng double precision not null check (lng between -180 and 180),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_locations enable row level security;
+revoke all on public.user_locations from public, anon, authenticated;
+grant select on public.user_locations to authenticated;
+
+-- 3. push_tokens (client registers FCM tokens with onConflict 'token').
+create table if not exists public.push_tokens (
+  token text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  platform text,
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_tokens_user_idx on public.push_tokens (user_id);
+
+alter table public.push_tokens enable row level security;
+drop policy if exists "Users can view their own push tokens" on public.push_tokens;
+create policy "Users can view their own push tokens"
+  on public.push_tokens for select
+  using (auth.uid() = user_id);
+drop policy if exists "Users can insert their own push tokens" on public.push_tokens;
+create policy "Users can insert their own push tokens"
+  on public.push_tokens for insert
+  with check (auth.uid() = user_id);
+drop policy if exists "Users can update their own push tokens" on public.push_tokens;
+create policy "Users can update their own push tokens"
+  on public.push_tokens for update
+  using (auth.uid() = user_id);
+
+-- 4. Distance helper (meters, haversine). Immutable + pure params.
+create or replace function public._haversine_m(
+  p_lat1 double precision, p_lng1 double precision,
+  p_lat2 double precision, p_lng2 double precision
+)
+returns double precision
+language sql
+immutable
+as $$
+  select 6371000 * 2 * asin(sqrt(
+    power(sin(radians(p_lat2 - p_lat1) / 2), 2) +
+    cos(radians(p_lat1)) * cos(radians(p_lat2)) *
+    power(sin(radians(p_lng2 - p_lng1) / 2), 2)
+  ));
+$$;
+
+-- 5. Toggle the feature. Turning it off wipes the device location.
+create or replace function public.set_proximity_alerts(p_enabled boolean)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'Not authenticated';
+  end if;
+  if p_enabled is null then
+    raise exception 'Enabled flag required';
+  end if;
+
+  update public.profiles
+  set proximity_alerts_enabled = p_enabled
+  where id = me;
+
+  if not p_enabled then
+    delete from public.user_locations where user_id = me;
+  end if;
+end;
+$$;
+
+-- 6. Ping: store my rounded coordinates, then check whether any admirer
+--    (someone whose crush is me) inside the radius has a fresh location.
+--    Returns the count; the client rings when it is > 0.
+--    Constants: RADIUS 500 m, LOCATION FRESHNESS 15 min.
+create or replace function public.update_my_location(p_lat double precision, p_lng double precision)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  v_lat double precision := round(p_lat::numeric, 3)::double precision;
+  v_lng double precision := round(p_lng::numeric, 3)::double precision;
+  admirers_nearby integer := 0;
+begin
+  if me is null then
+    raise exception 'Not authenticated';
+  end if;
+  if p_lat is null or p_lng is null
+     or p_lat not between -90 and 90 or p_lng not between -180 and 180 then
+    raise exception 'Invalid coordinates';
+  end if;
+  if not exists (select 1 from profiles where id = me and proximity_alerts_enabled) then
+    return json_build_object('admirers_nearby', 0, 'disabled', true);
+  end if;
+
+  -- Housekeeping: forget stale devices (privacy).
+  delete from public.user_locations where updated_at < now() - interval '24 hours';
+
+  insert into public.user_locations (user_id, lat, lng, updated_at)
+  values (me, v_lat, v_lng, now())
+  on conflict (user_id) do update set lat = excluded.lat, lng = excluded.lng, updated_at = now();
+
+  -- My admirers, opted in, with a fresh location within the radius.
+  select count(*)::integer into admirers_nearby
+  from public.crushes c
+  join public.profiles tp on tp.id = me
+  join public.user_locations ul on ul.user_id = c.sender_id
+  where c.target_username = tp.username
+    and ul.updated_at > now() - interval '15 minutes'
+    and public._haversine_m(v_lat, v_lng, ul.lat, ul.lng) <= 500
+    and c.sender_id <> me
+    and exists (select 1 from profiles ap where ap.id = c.sender_id and ap.proximity_alerts_enabled);
+
+  return json_build_object('admirers_nearby', admirers_nearby);
+end;
+$$;
+
+revoke all on function public.set_proximity_alerts(boolean) from public, anon;
+revoke all on function public.update_my_location(double precision, double precision) from public, anon;
+grant execute on function public.set_proximity_alerts(boolean) to authenticated;
+grant execute on function public.update_my_location(double precision, double precision) to authenticated;
+
+-- ============================================================
+-- 20261020 Whisper mentions
+-- Typing @username in a whisper (a new post or a reply) notifies that
+-- registered account with a 'mention' notification, linking back to the
+-- whisper wall — or to the comment thread page when it was a reply.
+-- Mirrors supabase/migrations/20261020_whisper_mentions.sql.
+-- ============================================================
+
+create or replace function public.notify_whisper_mentions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user_id uuid := new.user_id;
+  v_body text := coalesce(new.body, '');
+  v_link text;
+  v_snippet text;
+  v_mention text;
+begin
+  if position('@' in v_body) = 0 then
+    return new;
+  end if;
+
+  if new.parent_id is not null then
+    v_link := '/whisper/' || new.parent_id::text;
+  else
+    v_link := '/whispers';
+  end if;
+  v_snippet := left(v_body, 120);
+
+  for v_mention in
+    select distinct lower(m[1])
+    from regexp_matches(v_body, '@([a-zA-Z0-9_]{3,20})', 'g') as m
+  loop
+    insert into notifications (recipient_id, type, title, body, link)
+    select p.id, 'mention', 'You were mentioned in a whisper', v_snippet, v_link
+    from profiles p
+    where p.username = v_mention
+      and p.id is distinct from v_user_id;
+    -- Mentioning yourself does not notify you.
+  end loop;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists whisper_mention_notification on whispers;
+create trigger whisper_mention_notification
+after insert on whispers
+for each row execute function public.notify_whisper_mentions();
+
+-- ============================================================
+-- 20261020 App opens tracking + hearts-sent stats
+-- Counts how many times the app was actually opened (not just distinct
+-- users). The client calls record_app_open() once per app launch; the
+-- log is server-side only (RLS: nobody reads rows directly) and the
+-- dashboard reads aggregate counts only through get_app_stats(),
+-- which also reports hearts-sent totals (blue / miss-you / question /
+-- attractive / golden).
+-- Mirrors supabase/migrations/20261020_app_open_log.sql.
+-- ============================================================
+
+create table if not exists public.app_opens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  opened_at timestamptz not null default now()
+);
+
+alter table public.app_opens enable row level security;
+
+revoke all on public.app_opens from public, authenticated, anon;
+grant insert on public.app_opens to authenticated;
+
+create index if not exists app_opens_opened_at_idx on public.app_opens (opened_at);
+
+create or replace function public.record_app_open()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Not authenticated'; end if;
+  insert into public.app_opens (user_id) values (me);
+end;
+$$;
+
+create or replace function public.get_app_stats()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'opens_today', (
+      select count(*) from public.app_opens
+      where opened_at >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
+    ),
+    'opens_24h', (
+      select count(*) from public.app_opens where opened_at >= now() - interval '24 hours'
+    ),
+    'opens_7d', (
+      select count(*) from public.app_opens where opened_at >= now() - interval '7 days'
+    ),
+    'opens_total', (select count(*) from public.app_opens),
+    'users_today', (
+      select count(distinct user_id) from public.app_opens
+      where opened_at >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
+    ),
+    'hearts_blue', (select count(*) from public.blue_hearts),
+    'hearts_missyou', (select count(*) from public.missyou_hearts),
+    'hearts_question', (select count(*) from public.question_hearts),
+    'hearts_attractive', (select count(*) from public.attractive_hearts),
+    'hearts_golden', (select count(*) from public.golden_hearts),
+    'hearts_today', (
+      select count(*) from (
+        select 1 from public.blue_hearts where created_at >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
+        union all select 1 from public.missyou_hearts where created_at >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
+        union all select 1 from public.question_hearts where created_at >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
+        union all select 1 from public.attractive_hearts where created_at >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
+        union all select 1 from public.golden_hearts where created_at >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
+      ) h
+    ),
+    'tracking_started', (select min(opened_at) from public.app_opens)
+  );
+$$;
+
+grant execute on function public.record_app_open() to authenticated;
+grant execute on function public.get_app_stats() to authenticated, anon;
+
+
+-- ============================================================
+-- Arcade play counts
+-- ============================================================
+
+create table if not exists public.game_play_counts (
+  game_key text primary key,
+  play_count bigint not null default 0 check (play_count >= 0),
+  last_played_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.game_play_counts enable row level security;
+revoke all on public.game_play_counts from public, authenticated, anon;
+
+create or replace function public.record_game_play(p_game_key text)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  next_count bigint;
+  allowed text[] := array[
+    'chess',
+    'heart_match',
+    'think_same',
+    'tic_tac_toe',
+    'reflex',
+    'emoji_riddle',
+    'block_blast'
+  ];
+begin
+  if me is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  if p_game_key is null or not (p_game_key = any(allowed)) then
+    raise exception 'Unknown game';
+  end if;
+
+  insert into public.game_play_counts as counts (game_key, play_count, last_played_at, updated_at)
+  values (p_game_key, 1, now(), now())
+  on conflict (game_key) do update
+    set play_count = counts.play_count + 1,
+        last_played_at = now(),
+        updated_at = now()
+  returning play_count into next_count;
+
+  return next_count;
+end;
+$$;
+
+create or replace function public.get_game_play_counts()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(game_key, play_count),
+    '{}'::jsonb
+  )
+  from public.game_play_counts;
+$$;
+
+grant execute on function public.record_game_play(text) to authenticated;
+grant execute on function public.get_game_play_counts() to authenticated, anon;
+
+
+-- Source: 20261210_business_accounts.sql
+-- Business accounts
+-- Users can turn their account into a business page (cafe, sari-sari store,
+-- mall, and so on), publish updates, and collect hearts from the community.
+
+create table if not exists public.businesses (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null unique references public.profiles(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 2 and 80),
+  category text not null check (
+    category in (
+      'cafe',
+      'sari-sari store',
+      'mall',
+      'restaurant',
+      'bakery',
+      'barbershop',
+      'salon',
+      'grocery',
+      'online shop',
+      'service',
+      'other'
+    )
+  ),
+  description text check (description is null or char_length(description) <= 600),
+  address text check (address is null or char_length(address) <= 200),
+  contact text check (contact is null or char_length(contact) <= 80),
+  image_url text check (image_url is null or image_url ~ '^https://'),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists businesses_category_idx on public.businesses (category);
+create index if not exists businesses_created_at_idx on public.businesses (created_at desc);
+
+create table if not exists public.business_posts (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  title text check (title is null or char_length(title) <= 120),
+  body text not null check (char_length(trim(body)) between 1 and 1000),
+  image_url text check (image_url is null or image_url ~ '^https://'),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists business_posts_business_idx
+  on public.business_posts (business_id, created_at desc);
+
+create table if not exists public.business_hearts (
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (business_id, user_id)
+);
+
+create index if not exists business_hearts_user_idx
+  on public.business_hearts (user_id);
+
+create table if not exists public.business_post_hearts (
+  post_id uuid not null references public.business_posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+
+create index if not exists business_post_hearts_user_idx
+  on public.business_post_hearts (user_id);
+
+-- Keep updated_at fresh whenever a business edits its page.
+create or replace function public.touch_business_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists businesses_touch_updated_at on public.businesses;
+create trigger businesses_touch_updated_at
+  before update on public.businesses
+  for each row execute function public.touch_business_updated_at();
+
+alter table public.businesses enable row level security;
+alter table public.business_posts enable row level security;
+alter table public.business_hearts enable row level security;
+alter table public.business_post_hearts enable row level security;
+
+-- Businesses: everyone can browse, only the owner can create/edit/remove.
+drop policy if exists "Businesses are readable by everyone" on public.businesses;
+create policy "Businesses are readable by everyone"
+  on public.businesses for select
+  using (true);
+
+drop policy if exists "Users can create their own business" on public.businesses;
+create policy "Users can create their own business"
+  on public.businesses for insert to authenticated
+  with check (owner_id = auth.uid());
+
+drop policy if exists "Owners can update their business" on public.businesses;
+create policy "Owners can update their business"
+  on public.businesses for update to authenticated
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid());
+
+drop policy if exists "Owners can delete their business" on public.businesses;
+create policy "Owners can delete their business"
+  on public.businesses for delete to authenticated
+  using (owner_id = auth.uid());
+
+-- Business posts: anyone can read, only the business owner can publish.
+drop policy if exists "Business posts are readable by everyone" on public.business_posts;
+create policy "Business posts are readable by everyone"
+  on public.business_posts for select
+  using (true);
+
+drop policy if exists "Owners can publish business posts" on public.business_posts;
+create policy "Owners can publish business posts"
+  on public.business_posts for insert to authenticated
+  with check (
+    author_id = auth.uid()
+    and exists (
+      select 1 from public.businesses b
+      where b.id = business_id and b.owner_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Owners can update business posts" on public.business_posts;
+create policy "Owners can update business posts"
+  on public.business_posts for update to authenticated
+  using (
+    exists (
+      select 1 from public.businesses b
+      where b.id = business_id and b.owner_id = auth.uid()
+    )
+  )
+  with check (
+    author_id = auth.uid()
+    and exists (
+      select 1 from public.businesses b
+      where b.id = business_id and b.owner_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Owners can delete business posts" on public.business_posts;
+create policy "Owners can delete business posts"
+  on public.business_posts for delete to authenticated
+  using (
+    exists (
+      select 1 from public.businesses b
+      where b.id = business_id and b.owner_id = auth.uid()
+    )
+  );
+
+-- Hearts on a business page.
+drop policy if exists "Business hearts are readable by everyone" on public.business_hearts;
+create policy "Business hearts are readable by everyone"
+  on public.business_hearts for select
+  using (true);
+
+drop policy if exists "Users can heart a business" on public.business_hearts;
+create policy "Users can heart a business"
+  on public.business_hearts for insert to authenticated
+  with check (user_id = auth.uid());
+
+drop policy if exists "Users can remove their business heart" on public.business_hearts;
+create policy "Users can remove their business heart"
+  on public.business_hearts for delete to authenticated
+  using (user_id = auth.uid());
+
+-- Hearts on a business update/post.
+drop policy if exists "Business post hearts are readable by everyone" on public.business_post_hearts;
+create policy "Business post hearts are readable by everyone"
+  on public.business_post_hearts for select
+  using (true);
+
+drop policy if exists "Users can heart a business post" on public.business_post_hearts;
+create policy "Users can heart a business post"
+  on public.business_post_hearts for insert to authenticated
+  with check (user_id = auth.uid());
+
+drop policy if exists "Users can remove their business post heart" on public.business_post_hearts;
+create policy "Users can remove their business post heart"
+  on public.business_post_hearts for delete to authenticated
+  using (user_id = auth.uid());
+
+grant select on public.businesses to anon, authenticated;
+grant insert, update, delete on public.businesses to authenticated;
+
+grant select on public.business_posts to anon, authenticated;
+grant insert, update, delete on public.business_posts to authenticated;
+
+grant select on public.business_hearts to anon, authenticated;
+grant insert, delete on public.business_hearts to authenticated;
+
+grant select on public.business_post_hearts to anon, authenticated;
+grant insert, delete on public.business_post_hearts to authenticated;
+
+comment on table public.businesses is 'Business pages owned by a user account (cafe, sari-sari store, mall, etc.).';
+comment on table public.business_posts is 'Updates published by a business owner on their business page.';
+comment on table public.business_hearts is 'Hearts/ratings given by users to a business page.';
+comment on table public.business_post_hearts is 'Hearts given by users to a business update.';

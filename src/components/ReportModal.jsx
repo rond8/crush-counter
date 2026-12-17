@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { REPORT_REASONS } from '../lib/reports'
 
 export default function ReportModal({ title, onSubmit, onClose }) {
@@ -7,6 +7,13 @@ export default function ReportModal({ title, onSubmit, onClose }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
+
+  useEffect(() => {
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -27,9 +34,9 @@ export default function ReportModal({ title, onSubmit, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 overflow-y-auto" onClick={onClose}>
       <div
-        className="card w-full max-w-sm p-6 space-y-4"
+        className="card w-full max-w-sm p-6 space-y-4 max-h-[90vh] overflow-y-auto my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {done ? (

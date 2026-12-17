@@ -8,15 +8,24 @@ import { reportUser } from '../lib/reports'
 import { isOnline } from '../lib/presence'
 import { timeAgo } from '../lib/time'
 import { sendFriendRequest, getFriendsList, pokeUser, getRelationshipStatus, getFriendLevel } from '../lib/friends'
+import { getFollowStatus, toggleFollow } from '../lib/follows'
 import { sendGift } from '../lib/gifts'
+import { getMyInventory } from '../lib/game'
 import { getFameTier } from '../lib/fame'
+import { flagScoreLabel, getFlagScore } from '../lib/flags'
 import { handleImageError } from '../lib/utils'
 import { getUserPublicWhispers, deleteWhisper, reportWhisper } from '../lib/whispers'
 import ReportModal from '../components/ReportModal'
+import PunchOverlay from '../components/PunchOverlay'
 import VerifiedBadge from '../components/VerifiedBadge'
 import ImageModal from '../components/ImageModal'
 import WhisperCard from '../components/WhisperCard'
 import ConfirmModal from '../components/ConfirmModal'
+import LivingFlag from '../components/LivingFlag'
+import FlagHistory from '../components/FlagHistory'
+import SendFlagModal from '../components/SendFlagModal'
+import ProfileCover from '../components/ProfileCover'
+import { supabase } from '../supabaseClient'
 
 export default function UserProfile() {
   const { username } = useParams()
@@ -28,17 +37,24 @@ export default function UserProfile() {
   const [matched, setMatched] = useState(false)
   const [whispers, setWhispers] = useState([])
   const [loadingWhispers, setLoadingWhispers] = useState(false)
+  const [wishlists, setWishlists] = useState([])
+  const [loadingWishlists, setLoadingWishlists] = useState(false)
 
   // Relationship State
   const [relStatus, setRelStatus] = useState('none') // none | pending_sent | pending_received | friends
   const [friendPoints, setFriendPoints] = useState(0)
   const [friendSending, setFriendSending] = useState(false)
+  const [followStatus, setFollowStatus] = useState({ isFollowing: false, followerCount: 0, followingCount: 0 })
+  const [followBusy, setFollowBusy] = useState(false)
   const [sending, setSending] = useState(false)
 
   const [likeCount, setLikeCount] = useState(0)
   const [liking, setLiking] = useState(false)
   const [likeError, setLikeError] = useState('')
   const [showLikeChoice, setShowLikeChoice] = useState(false)
+  const [targetFlag, setTargetFlag] = useState(null)
+  const [showSendFlag, setShowSendFlag] = useState(false)
+  const [flagRefreshKey, setFlagRefreshKey] = useState(0)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [showReport, setShowReport] = useState(false)
@@ -52,9 +68,17 @@ export default function UserProfile() {
   const [showGiftChoice, setShowGiftChoice] = useState(false)
   const [gifting, setGifting] = useState(false)
 
+  // Inventory (for Punching Gloves)
+  const [inventory, setInventory] = useState([])
+
+  // Punching gloves — the shared PunchOverlay runs the live session.
+  const [punchUse, setPunchUse] = useState(null) // { itemId, username } while overlay is open
+  const [punchResult, setPunchResult] = useState(null)
+
   const [viewingImage, setViewImage] = useState(null)
 
   const isSelf = myProfile?.username === username?.toLowerCase()
+  const hasGlove = inventory.some((i) => i.item_type === 'punching_gloves')
 
   const refresh = useCallback(async () => {
     setNotFound(false)
@@ -69,20 +93,43 @@ export default function UserProfile() {
       }
 
       setLoadingWhispers(true)
-      const [crush, likes, rel, userWhispers] = await Promise.all([
+      setLoadingWishlists(true)
+      const [crush, likes, rel, userWhispers, userWishlists, follows, inventoryList, flagScore] = await Promise.all([
         getMyCrush(),
         getProfileLikeCount(username).catch(() => 0),
         getRelationshipStatus(targetProfile.id),
-        getUserPublicWhispers(username).catch(() => [])
+        getUserPublicWhispers(username).catch(() => []),
+        supabase
+          .from('wishlists')
+          .select('id, poster_id, title, type, game_name, affiliate_link, created_at')
+          .eq('poster_id', targetProfile.id)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+          .then(({ data, error: wishError }) => {
+            if (wishError) throw wishError
+            return data || []
+          })
+          .catch((wishError) => {
+            console.error('Could not load profile wishlists:', wishError)
+            return []
+          }),
+        getFollowStatus(targetProfile.id).catch(() => ({ isFollowing: false, followerCount: 0, followingCount: 0 })),
+        getMyInventory().catch(() => []),
+        getFlagScore(targetProfile.id).catch(() => null),
       ])
 
       setTarget(targetProfile)
       setMyCrush(crush)
       setLikeCount(likes)
+      setTargetFlag(flagScore)
       setRelStatus(rel.status)
       setFriendPoints(rel.points)
+      setFollowStatus(follows)
+      setInventory(inventoryList || [])
       setWhispers(userWhispers)
       setLoadingWhispers(false)
+      setWishlists(userWishlists)
+      setLoadingWishlists(false)
 
       const mutual = await isMutualMatch(username).catch(() => false)
       setMatched(mutual)
@@ -92,6 +139,29 @@ export default function UserProfile() {
       setLoading(false)
     }
   }, [username])
+
+  useEffect(() => {
+    if (showGiftChoice || punchResult || showSendFlag || showReport) {
+      document.body.style.overflow = 'hidden'
+      return () => {
+        document.body.style.overflow = ''
+      }
+    }
+  }, [showGiftChoice, punchResult, showSendFlag, showReport])
+
+  const handleDeleteWishlist = async (wish) => {
+    if (!isSelf || !target?.id || !window.confirm(`Delete “${wish.title || 'this wish'}”?`)) return
+    const { error: deleteError } = await supabase
+      .from('wishlists')
+      .delete()
+      .eq('id', wish.id)
+      .eq('poster_id', target.id)
+    if (deleteError) {
+      setError(deleteError.message || 'Could not delete this wish.')
+      return
+    }
+    setWishlists((current) => current.filter((item) => item.id !== wish.id))
+  }
 
   useEffect(() => {
     setLoading(true)
@@ -124,6 +194,19 @@ export default function UserProfile() {
       alert(err.message || 'Could not send friend request.')
     } finally {
       setFriendSending(false)
+    }
+  }
+
+  const handleToggleFollow = async () => {
+    if (!session) return navigate('/login')
+    setFollowBusy(true)
+    try {
+      const isFollowing = await toggleFollow(target.id)
+      setFollowStatus((current) => ({ ...current, isFollowing, followerCount: Math.max(0, current.followerCount + (isFollowing ? 1 : -1)) }))
+    } catch (err) {
+      setError(err.message || 'Could not update follow status.')
+    } finally {
+      setFollowBusy(false)
     }
   }
 
@@ -165,6 +248,35 @@ export default function UserProfile() {
       await pokeUser(username)
       alert(`You poked @${username}! 👉`)
     } catch (err) { alert(err.message) }
+  }
+
+  /* --------------------------------------------------------------
+   * Punching Gloves — 10-second tap-to-punch session on this profile.
+   * The shared PunchOverlay consumes the glove, runs the session and
+   * reports the summary through onClose.
+   * -------------------------------------------------------------- */
+
+  const startPunch = () => {
+    const glove = inventory.find((i) => i.item_type === 'punching_gloves')
+    if (!glove) return
+    setPunchUse({ itemId: glove.id, username })
+  }
+
+  const closePunch = (res) => {
+    setPunchUse(null)
+    setPunchResult({
+      started: Boolean(res?.started),
+      punches: res?.punches ?? 0,
+      fameDealt: res?.fameDealt ?? 0,
+      target: res?.target || username,
+      error: res?.error || '',
+    })
+    if (res?.started) {
+      // The glove was consumed server-side and the target's fame changed —
+      // refresh the page data (target profile + inventory counts).
+      refresh().catch(() => {})
+      refreshProfile?.()
+    }
   }
 
   const handleCopyUsername = () => {
@@ -249,18 +361,39 @@ export default function UserProfile() {
   const isMyCrush = myCrush?.target_username === username?.toLowerCase()
   const online = isOnline(target?.last_seen)
   const fameTier = getFameTier(target?.fame ?? 0)
+  const flagTierScore = targetFlag?.score ?? target?.flag_score ?? 50
   const friendLevel = getFriendLevel(friendPoints)
 
   return (
     <div className="max-w-2xl mx-auto px-6 py-10 space-y-6">
       {/* Main Profile Header Card */}
-      <section className="card border border-white/10 bg-gradient-to-b from-white/[0.04] to-transparent rounded-2xl p-6 sm:p-8 text-center relative overflow-hidden shadow-xl space-y-5">
+      <section className="card border border-white/10 bg-gradient-to-b from-white/[0.04] to-transparent rounded-2xl overflow-hidden shadow-xl">
+        <ProfileCover profile={target} flagScore={flagTierScore} label="Profile" />
+
+        <div className="relative p-6 sm:p-8 text-center space-y-5">
 
         {/* Tier Badge Background Decoration */}
         <div
           className="absolute -top-10 -right-10 w-40 h-40 rounded-full blur-3xl opacity-20 pointer-events-none"
           style={{ backgroundColor: fameTier.color }}
         />
+
+        {/* Living Flag */}
+        <div className="relative flex flex-col items-center gap-2">
+          {target?.cover_type !== 'flag' && (
+            <LivingFlag score={flagTierScore} userId={target?.id} size="md" />
+          )}
+          <p className="text-[11px] font-black uppercase tracking-[0.18em] text-ink/90">
+            {flagScoreLabel(flagTierScore)}
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowSendFlag(true)}
+            className="text-[10px] font-bold text-heart-purple hover:underline"
+          >
+            🚩 Send a flag
+          </button>
+        </div>
 
         {/* Avatar & Online Indicator */}
         <div
@@ -384,6 +517,15 @@ export default function UserProfile() {
         <div className="pt-3 border-t border-white/5 flex flex-col items-center gap-3">
           <div className="flex gap-2 flex-wrap justify-center">
             <button
+              onClick={handleToggleFollow}
+              disabled={followBusy}
+              aria-pressed={followStatus.isFollowing}
+              className={followStatus.isFollowing ? 'btn-ghost !px-5 !py-2 text-xs font-semibold border border-white/10 rounded-full' : 'btn-primary !px-5 !py-2 text-xs font-semibold rounded-full'}
+            >
+              {followBusy ? 'Updating…' : followStatus.isFollowing ? 'Following' : 'Follow'}
+              {!followBusy && ` · ${followStatus.followerCount}`}
+            </button>
+            <button
               onClick={handleShareProfile}
               className="btn-ghost !px-5 !py-2 text-xs font-semibold border border-white/10 hover:bg-white/5 inline-flex items-center gap-2 rounded-full transition-transform hover:scale-[1.02]"
             >
@@ -427,6 +569,14 @@ export default function UserProfile() {
                 >
                   <span className="text-rose-400">🧡</span>
                   <span>{liking ? 'Liking…' : 'Send Like'}</span>
+                </button>
+
+                <button
+                  onClick={() => (session ? setShowSendFlag(true) : navigate('/login'))}
+                  className="btn-ghost !px-5 !py-2 text-xs font-semibold border border-white/10 hover:bg-white/5 inline-flex items-center gap-2 rounded-full transition-transform hover:scale-[1.02]"
+                >
+                  <span>🚩</span>
+                  <span>Send Flag</span>
                 </button>
 
                 {/* Friend Button Logic */}
@@ -473,6 +623,16 @@ export default function UserProfile() {
                   <span>🎁</span>
                   <span>Send Gift</span>
                 </button>
+
+                {!isSelf && hasGlove && !punchUse && !punchResult && (
+                  <button
+                    onClick={startPunch}
+                    className="btn-ghost !px-5 !py-2 text-xs font-semibold border border-white/10 hover:bg-white/5 inline-flex items-center gap-2 rounded-full transition-transform hover:scale-[1.02]"
+                  >
+                    <span>🥊</span>
+                    <span>Punch Profile</span>
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -482,12 +642,33 @@ export default function UserProfile() {
           </p>
           {likeError && <p className="text-heart-red text-xs">{likeError}</p>}
         </div>
+        </div>
       </section>
+
+      <FlagHistory
+        userId={target?.id}
+        title={`Flags @${target?.username} received`}
+        refreshKey={flagRefreshKey}
+      />
+
+      {/* Send Living Flag modal */}
+      {showSendFlag && (
+        <SendFlagModal
+          target={target}
+          onClose={() => setShowSendFlag(false)}
+          onSent={() => {
+            setFlagRefreshKey((k) => k + 1)
+            if (target?.id) {
+              getFlagScore(target.id).then(setTargetFlag).catch(() => {})
+            }
+          }}
+        />
+      )}
 
       {/* Gift Modal */}
       {showGiftChoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="card max-w-sm w-full p-6 text-center space-y-4 shadow-2xl border border-white/10 bg-midnight/95 scale-in-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="card max-w-sm w-full p-6 text-center space-y-4 shadow-2xl border border-white/10 bg-midnight/95 scale-in-center max-h-[90vh] overflow-y-auto my-auto">
             <div className="flex justify-between items-center">
                <h3 className="text-lg font-display text-ink">Send a Gift</h3>
                <button onClick={() => setShowGiftChoice(false)} className="text-muted text-xl">&times;</button>
@@ -498,6 +679,47 @@ export default function UserProfile() {
               <GiftOption type="crown" cost={50} icon="👑" onSelect={handleSendGift} disabled={gifting} />
             </div>
             <p className="text-[10px] text-muted italic">+ Friendship Points for sending gifts!</p>
+          </div>
+        </div>
+      )}
+
+      {/* Punch session overlay — shared component */}
+      {punchUse && (
+        <PunchOverlay
+          itemId={punchUse.itemId}
+          targetUsername={punchUse.username}
+          target={target}
+          onClose={closePunch}
+        />
+      )}
+
+      {/* Punch result */}
+      {punchResult && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-6 overflow-y-auto">
+          <div className="card p-8 text-center max-w-sm w-full shadow-2xl border border-white/10 bg-midnight/95 max-h-[90vh] overflow-y-auto my-auto">
+            {punchResult.error ? (
+              <>
+                <div className="text-5xl mb-3">🥊</div>
+                <h3 className="text-lg font-display text-ink mb-1">Punch session failed</h3>
+                <p className="text-sm text-heart-red mb-5">{punchResult.error}</p>
+              </>
+            ) : (
+              <>
+                <div className="text-5xl mb-3">🥊</div>
+                <h3 className="text-lg font-display text-ink mb-1">Punch session over</h3>
+                <p className="text-sm text-muted mb-5">
+                  {punchResult.punches} punch{punchResult.punches !== 1 ? 'es' : ''} landed on{' '}
+                  <span className="font-semibold text-ink">@{punchResult.target}</span> &mdash;{' '}
+                  <span className="text-heart-red font-bold">-{punchResult.fameDealt} fame</span>
+                </p>
+              </>
+            )}
+            <button
+              onClick={() => setPunchResult(null)}
+              className="btn-primary w-full !py-2.5 text-sm font-semibold"
+            >
+              Dismiss
+            </button>
           </div>
         </div>
       )}
@@ -521,12 +743,37 @@ export default function UserProfile() {
       )}
 
       {/* User's Public Whispers */}
+      {(loadingWishlists || wishlists.length > 0) && (
+        <section className="space-y-4">
+          <h2 className="text-sm font-black uppercase tracking-widest text-muted px-1">@{target?.username}’s Wishlists</h2>
+          {loadingWishlists ? (
+            <div className="card p-4 text-sm text-muted">Loading wishlists…</div>
+          ) : (
+            <div className="space-y-2">
+              {wishlists.map((wish) => (
+                <div key={wish.id} className="card p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-ink truncate">{wish.title || 'Wishlist item'}</p>
+                    <p className="text-xs text-muted mt-1">{wish.type === 'shopee' ? 'Shopee product' : wish.game_name || 'Game top-up'}</p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <a href={wish.affiliate_link} target="_blank" rel="noopener noreferrer" className="text-xs text-heart-purple hover:underline">View</a>
+                    {isSelf && <button onClick={() => handleDeleteWishlist(wish)} className="text-xs font-semibold text-rose-400 hover:text-rose-300">Delete</button>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* User's Public Whispers */}
       {whispers.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-sm font-black uppercase tracking-widest text-muted px-1 flex items-center gap-2">
              <span>🤫</span> Public Whispers
           </h2>
-          <div className="card divide-y divide-white/5 overflow-hidden border border-white/5">
+          <div className="space-y-3">
              {whispers.map(w => (
                <WhisperCard
                  key={w.id}
@@ -643,3 +890,4 @@ function GiftOption({ type, cost, icon, onSelect, disabled }) {
     </button>
   )
 }
+
